@@ -16,7 +16,7 @@ Nothing is uploaded and there is no server, so it costs nothing to run.
 
 <!-- Screenshot placeholder: add docs/screenshots/report.png from a real practice session. -->
 
-> **Live demo:** coming soon
+> **Live demo:** [interview-mirror-six.vercel.app](https://interview-mirror-six.vercel.app) (Chrome or Edge on a laptop or desktop)
 
 ## What it does
 
