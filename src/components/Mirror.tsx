@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useRef } from "react";
+
+/**
+ * The webcam preview framed like a dressing-room mirror. The bulbs around the
+ * frame follow the microphone level, so you can see that you're being heard.
+ */
+
+const BULBS_PER_SIDE = { top: 6, side: 4 };
+
+function bulbPositions() {
+  const spots: { left: string; top: string }[] = [];
+  const { top, side } = BULBS_PER_SIDE;
+  for (let i = 0; i < top; i++) spots.push({ left: `${((i + 0.5) / top) * 100}%`, top: "0%" });
+  for (let i = 0; i < side; i++) spots.push({ left: "100%", top: `${((i + 0.5) / side) * 100}%` });
+  for (let i = top - 1; i >= 0; i--) spots.push({ left: `${((i + 0.5) / top) * 100}%`, top: "100%" });
+  for (let i = side - 1; i >= 0; i--) spots.push({ left: "0%", top: `${((i + 0.5) / side) * 100}%` });
+  return spots;
+}
+
+export function useMicLevel(stream: MediaStream | null, target: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = target.current;
+    if (!stream || !element || stream.getAudioTracks().length === 0) return;
+    const context = new AudioContext();
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    let frame = 0;
+    let smoothed = 0;
+    const tick = () => {
+      analyser.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (const v of data) sum += v * v;
+      const rms = Math.sqrt(sum / data.length);
+      // Speech RMS sits roughly between 0.01 and 0.2; map that onto 0..1.
+      const level = Math.min(1, Math.max(0, (Math.log10(rms + 1e-4) + 2) / 1.3));
+      smoothed = level > smoothed ? level : smoothed * 0.9 + level * 0.1;
+      element.style.setProperty("--level", smoothed.toFixed(3));
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      source.disconnect();
+      void context.close();
+      element.style.setProperty("--level", "0");
+    };
+  }, [stream, target]);
+}
+
+interface MirrorProps {
+  stream: MediaStream | null;
+  recording?: boolean;
+  /** Shown inside the glass when there is no camera picture. */
+  placeholder?: React.ReactNode;
+}
+
+export function Mirror({ stream, recording = false, placeholder }: MirrorProps) {
+  const frame = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const spots = useMemo(bulbPositions, []);
+  const hasVideo = !!stream && stream.getVideoTracks().length > 0;
+
+  useEffect(() => {
+    if (video.current) video.current.srcObject = hasVideo ? stream : null;
+  }, [stream, hasVideo]);
+
+  useMicLevel(stream, frame);
+
+  return (
+    <div className={`mirror${recording ? " is-recording" : ""}`} ref={frame}>
+      <div className="mirror-glass">
+        {hasVideo ? (
+          <video ref={video} autoPlay muted playsInline aria-label="Your camera" />
+        ) : (
+          <div className="mirror-empty">{placeholder}</div>
+        )}
+        {recording && <span className="rec-dot">Recording</span>}
+      </div>
+      {spots.map((spot, i) => (
+        <span
+          key={i}
+          className="bulb"
+          aria-hidden="true"
+          style={{ ...spot, "--i": i / spots.length } as React.CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
