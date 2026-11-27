@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatSeconds } from "../lib/analysis";
 import { recorderMimeType } from "../lib/audio";
+import { PcmTap, type PcmClip } from "../lib/pcm";
 import type { GazeSample } from "../lib/gaze";
 import { getGazeTracker } from "../lib/gazeTracker";
 import type { Question, Track } from "../lib/questions";
@@ -10,7 +11,9 @@ import { Mirror } from "./Mirror";
 
 export interface RecordedAnswer {
   question: Question;
-  audio: Blob;
+  /** Raw microphone samples, for analysis. */
+  audio: PcmClip;
+  /** The recording for replay (video with sound, or sound only). */
   media: Blob;
   hasVideo: boolean;
   durationSeconds: number;
@@ -84,9 +87,9 @@ export function Interview({
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>("asking");
   const [elapsed, setElapsed] = useState(0);
-  const recorders = useRef<{ audio: MediaRecorder; media: MediaRecorder | null; started: number } | null>(
-    null,
-  );
+  const recorders = useRef<{ media: MediaRecorder; chunks: Blob[]; started: number } | null>(null);
+  const tap = useRef<PcmTap | null>(null);
+  const [micReady, setMicReady] = useState(false);
   const stopSpeaking = useRef<() => void>(() => {});
   const videoEl = useRef<HTMLVideoElement>(null);
 
@@ -144,18 +147,45 @@ export function Interview({
     else onFinish();
   }, [index, onFinish]);
 
+  // Set up raw microphone capture once the stream is ready.
+  useEffect(() => {
+    if (!stream) return;
+    let live = true;
+    let created: PcmTap | null = null;
+    PcmTap.create(stream)
+      .then((t) => {
+        created = t;
+        if (live) {
+          tap.current = t;
+          setMicReady(true);
+        } else t.close();
+      })
+      .catch((error) => {
+        console.error(error);
+        if (live) setMediaError("This browser couldn't open the microphone for analysis. Try Chrome or Edge.");
+      });
+    return () => {
+      live = false;
+      created?.close();
+      tap.current = null;
+      setMicReady(false);
+    };
+  }, [stream]);
+
   const start = useCallback(() => {
-    if (!stream || recorders.current) return;
+    if (!stream || !tap.current || recorders.current) return;
     stopSpeaking.current();
-    const audioStream = new MediaStream(stream.getAudioTracks());
-    const audio = new MediaRecorder(audioStream, { mimeType: recorderMimeType(false) });
-    const media = stream.getVideoTracks().length
-      ? new MediaRecorder(stream, { mimeType: recorderMimeType(true) })
-      : null;
-    audio.start();
-    media?.start();
-    if (media && videoEl.current) getGazeTracker().start(videoEl.current);
-    recorders.current = { audio, media, started: performance.now() };
+    const hasVideo = stream.getVideoTracks().length > 0;
+    const media = new MediaRecorder(stream, { mimeType: recorderMimeType(hasVideo) });
+    const chunks: Blob[] = [];
+    media.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    // Deliver data every second, so nothing is lost if stopping misbehaves.
+    media.start(1000);
+    void tap.current.begin();
+    if (hasVideo && videoEl.current) getGazeTracker().start(videoEl.current);
+    recorders.current = { media, chunks, started: performance.now() };
     setElapsed(0);
     setPhase("recording");
   }, [stream]);
@@ -164,24 +194,19 @@ export function Interview({
     const current = recorders.current;
     if (!current) return;
     recorders.current = null;
-    const collect = (recorder: MediaRecorder) =>
-      new Promise<Blob>((resolve) => {
-        const chunks: Blob[] = [];
-        recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType }));
-        recorder.stop();
-      });
     const durationSeconds = (performance.now() - current.started) / 1000;
-    const gaze = current.media ? getGazeTracker().stop() : null;
-    const [audio, media] = await Promise.all([
-      collect(current.audio),
-      current.media ? collect(current.media) : Promise.resolve(null),
-    ]);
+    const audio = tap.current?.end() ?? { samples: new Float32Array(0), sampleRate: 48000 };
+    const hasVideo = current.media.mimeType.startsWith("video");
+    const gaze = hasVideo ? getGazeTracker().stop() : null;
+    const media = await new Promise<Blob>((resolve) => {
+      current.media.onstop = () => resolve(new Blob(current.chunks, { type: current.media.mimeType }));
+      current.media.stop();
+    });
     const processed = onAnswer({
       question,
       audio,
-      media: media ?? audio,
-      hasVideo: !!media,
+      media,
+      hasVideo,
       durationSeconds,
       gaze,
     });
@@ -322,7 +347,7 @@ export function Interview({
                   type="button"
                   className="button primary"
                   onClick={start}
-                  disabled={!stream}
+                  disabled={!stream || !micReady}
                 >
                   Start answering
                 </button>

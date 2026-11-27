@@ -5,7 +5,8 @@ import { Interview, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
 import { Setup, type SetupChoice } from "./components/Setup";
 import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
-import { decodeRecording, SAMPLE_RATE } from "./lib/audio";
+import { SAMPLE_RATE } from "./lib/audio";
+import { NO_AUDIO_MESSAGE, toWhisperRate } from "./lib/pcm";
 import { MIN_WORDS_FOR_COACH } from "./lib/coach";
 import { summariseGaze } from "./lib/gaze";
 import { getCoach } from "./lib/coachEngine";
@@ -108,7 +109,8 @@ export default function App() {
 
     return (async () => {
       try {
-        const samples = await decodeRecording(recorded.audio);
+        if (recorded.audio.samples.length === 0) throw new Error(NO_AUDIO_MESSAGE);
+        const samples = await toWhisperRate(recorded.audio);
         const timing = analyseTiming(samples, SAMPLE_RATE);
         const transcript = timing.heard ? await getTranscriber().transcribe(samples) : "";
         const metrics = measureAnswer(transcript, timing, recorded.durationSeconds);
