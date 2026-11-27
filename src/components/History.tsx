@@ -2,7 +2,14 @@ import { useState } from "react";
 
 import { formatSeconds } from "../lib/analysis";
 import { trackById } from "../lib/questions";
-import { clearSessions, deleteSession, loadSessions, summarise, type SavedSession } from "../lib/session";
+import {
+  averageEyeContact,
+  clearSessions,
+  deleteSession,
+  loadSessions,
+  summarise,
+  type SavedSession,
+} from "../lib/session";
 
 interface Props {
   onBack: () => void;
@@ -44,7 +51,14 @@ function Trend({ label, values, unit }: { label: string; values: (number | null)
 
 export function History({ onBack, onDownload }: Props) {
   const [sessions, setSessions] = useState(loadSessions);
-  const rows = sessions.map((s) => ({ session: s, summary: summarise(s.answers.map((a) => a.metrics)) }));
+  const rows = sessions.map((s) => {
+    const eye = averageEyeContact(s.answers);
+    return {
+      session: s,
+      summary: summarise(s.answers.map((a) => a.metrics)),
+      eyeContact: eye === null ? null : Math.round(eye * 100),
+    };
+  });
 
   return (
     <section className="history">
@@ -82,6 +96,7 @@ export function History({ onBack, onDownload }: Props) {
           <div className="trends">
             <Trend label="Filler words a minute" values={rows.map((r) => r.summary.fillersPerMinute)} unit="/min" />
             <Trend label="Pace" values={rows.map((r) => r.summary.wordsPerMinute)} unit="wpm" />
+            <Trend label="Eye contact" values={rows.map((r) => r.eyeContact)} unit="%" />
           </div>
           <table className="sessions">
             <thead>
@@ -92,13 +107,14 @@ export function History({ onBack, onDownload }: Props) {
                 <th scope="col">Speaking</th>
                 <th scope="col">Pace</th>
                 <th scope="col">Fillers / min</th>
+                <th scope="col">Eye contact</th>
                 <th scope="col">
                   <span className="visually-hidden">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {[...rows].reverse().map(({ session, summary }) => (
+              {[...rows].reverse().map(({ session, summary, eyeContact }) => (
                 <tr key={session.id}>
                   <td>{new Date(session.date).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
                   <td>{trackById(session.track).name}</td>
@@ -106,6 +122,7 @@ export function History({ onBack, onDownload }: Props) {
                   <td>{formatSeconds(summary.speakingSeconds)}</td>
                   <td>{summary.wordsPerMinute ?? "n/a"}</td>
                   <td>{summary.fillersPerMinute ?? "n/a"}</td>
+                  <td>{eyeContact === null ? "n/a" : `${eyeContact}%`}</td>
                   <td className="row-actions">
                     <button type="button" className="link" onClick={() => onDownload(session)}>
                       Download

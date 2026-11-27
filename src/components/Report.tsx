@@ -6,6 +6,10 @@ import {
   ratePace,
   type Rating,
 } from "../lib/analysis";
+import { useRef } from "react";
+
+import type { CoachFeedback } from "../lib/coach";
+import { gazeNote, rateEyeContact, type GazeSummary } from "../lib/gaze";
 import type { Track } from "../lib/questions";
 import type { Answer, SessionSummary } from "../lib/session";
 import type { ModelStatus } from "../lib/transcriber";
@@ -16,6 +20,8 @@ interface Props {
   answers: Answer[];
   summary: SessionSummary | null;
   model: ModelStatus;
+  /** The AI interviewer's status, or null when it is switched off. */
+  coach: ModelStatus | null;
   saved: boolean;
   onAgain: () => void;
   onDownload: () => void;
@@ -47,7 +53,100 @@ function modelMessage(model: ModelStatus) {
   return "Transcribing on your device…";
 }
 
-export function Report({ track, answers, summary, model, saved, onAgain, onDownload, onHistory }: Props) {
+function InterviewerNotes({ feedback }: { feedback: CoachFeedback }) {
+  return (
+    <div className="interviewer">
+      <h3>Interviewer’s notes</h3>
+      <ul className="rubric">
+        {feedback.checks.map((check) => (
+          <li key={check.key} className={check.present ? "covered" : "missing"}>
+            <span className="rubric-label">{check.label}</span>
+            <span className="rubric-status">{check.present ? "Covered" : "Missing"}</span>
+            {check.quote && <q>{check.quote}</q>}
+          </li>
+        ))}
+      </ul>
+      {feedback.strength && (
+        <p className="interviewer-strength">
+          <strong>Worked well:</strong> {feedback.strength}
+        </p>
+      )}
+      {feedback.improvements.length > 0 && (
+        <ul className="notes">
+          {feedback.improvements.map((tip) => (
+            <li key={tip}>{tip}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The replay, with look-aways marked on a strip underneath; click one to jump there. */
+function AnswerMedia({ answer }: { answer: Answer }) {
+  const video = useRef<HTMLVideoElement>(null);
+  if (!answer.mediaUrl) return null;
+  if (!answer.hasVideo) return <audio src={answer.mediaUrl} controls aria-label="Your recorded answer" />;
+  return (
+    <>
+      <video ref={video} src={answer.mediaUrl} controls playsInline aria-label="Your recorded answer" />
+      {answer.gaze && <GazeStrip gaze={answer.gaze} duration={answer.durationSeconds} video={video} />}
+    </>
+  );
+}
+
+function GazeStrip({
+  gaze,
+  duration,
+  video,
+}: {
+  gaze: GazeSummary;
+  duration: number;
+  video: React.RefObject<HTMLVideoElement | null>;
+}) {
+  if (duration <= 0) return null;
+  return (
+    <div className="gaze-strip">
+      <div className="gaze-track" aria-hidden={gaze.lookAways.length === 0}>
+        {gaze.lookAways.map((away, i) => (
+          <button
+            key={i}
+            type="button"
+            className="gaze-away"
+            style={{
+              left: `${(away.start / duration) * 100}%`,
+              width: `${Math.max(1.5, ((away.end - away.start) / duration) * 100)}%`,
+            }}
+            title={`Looked away ${away.start.toFixed(1)}–${away.end.toFixed(1)} s`}
+            aria-label={`Looked away from ${away.start.toFixed(0)} to ${away.end.toFixed(0)} seconds. Play from here.`}
+            onClick={() => {
+              if (!video.current) return;
+              video.current.currentTime = Math.max(0, away.start - 0.5);
+              void video.current.play();
+            }}
+          />
+        ))}
+      </div>
+      <p className="gaze-caption">
+        {gaze.lookAways.length
+          ? "Marked: moments you looked away from the camera. Click one to watch it."
+          : gaze.eyeContact !== null
+            ? "No long look-aways."
+            : "Your face wasn't detected clearly enough to measure eye contact."}
+      </p>
+    </div>
+  );
+}
+
+function coachMessage(coach: ModelStatus | null) {
+  if (!coach) return null;
+  if (coach.state === "loading")
+    return `The AI interviewer is still downloading (${Math.round((coach.fraction ?? 0) * 100)}%). Its review will appear here.`;
+  if (coach.state === "error") return `The AI interviewer couldn't start: ${coach.message}`;
+  return "The AI interviewer is reviewing this answer…";
+}
+
+export function Report({ track, answers, summary, model, coach, saved, onAgain, onDownload, onHistory }: Props) {
   const processing = answers.some((a) => a.status === "processing");
 
   if (answers.length === 0) {
@@ -113,20 +212,18 @@ export function Report({ track, answers, summary, model, saved, onAgain, onDownl
         {answers.map((answer, i) => (
           <li key={i} className="answer">
             <div className="answer-media">
-              {answer.mediaUrl &&
-                (answer.hasVideo ? (
-                  <video src={answer.mediaUrl} controls playsInline aria-label="Your recorded answer" />
-                ) : (
-                  <audio src={answer.mediaUrl} controls aria-label="Your recorded answer" />
-                ))}
+              <AnswerMedia answer={answer} />
             </div>
             <div className="answer-body">
+              {answer.question.followUpOf && <p className="follow-up-tag">AI follow-up question</p>}
               <h2 className="answer-question">{answer.question.text}</h2>
-              {answer.status === "processing" && <p className="pending">{modelMessage(model)}</p>}
+              {answer.status === "processing" && !answer.metrics && (
+                <p className="pending">{modelMessage(model)}</p>
+              )}
               {answer.status === "error" && (
                 <p className="callout error">This answer couldn't be analysed: {answer.error}</p>
               )}
-              {answer.status === "done" && answer.metrics && (
+              {answer.status !== "error" && answer.metrics && (
                 <>
                   <div className="metrics">
                     <Metric
@@ -144,6 +241,15 @@ export function Report({ track, answers, summary, model, saved, onAgain, onDownl
                       value={String(answer.metrics.fillers)}
                       rating={rateFillers(answer.metrics.fillersPerMinute)}
                     />
+                    {answer.gaze && (
+                      <Metric
+                        label="Eye contact"
+                        value={
+                          answer.gaze.eyeContact === null ? "n/a" : `${Math.round(answer.gaze.eyeContact * 100)}%`
+                        }
+                        rating={rateEyeContact(answer.gaze.eyeContact)}
+                      />
+                    )}
                     <Metric
                       label="Longest pause"
                       value={answer.metrics.longestPause ? `${answer.metrics.longestPause.toFixed(1)} s` : "none"}
@@ -154,10 +260,14 @@ export function Report({ track, answers, summary, model, saved, onAgain, onDownl
                     {coachingNotes(answer.metrics, track.target, track.id === "behavioural").map((note) => (
                       <li key={note}>{note}</li>
                     ))}
+                    {answer.gaze && gazeNote(answer.gaze) && <li>{gazeNote(answer.gaze)}</li>}
                     {answer.metrics.words > 0 &&
                       coachingNotes(answer.metrics, track.target, track.id === "behavioural").length ===
                         0 && <li className="good">Clean delivery: length, pace and fillers all on target.</li>}
                   </ul>
+                  {answer.feedback && <InterviewerNotes feedback={answer.feedback} />}
+                  {answer.status === "processing" && <p className="pending">{coachMessage(coach)}</p>}
+                  {answer.feedbackNote && <p className="pending">{answer.feedbackNote}</p>}
                 </>
               )}
             </div>
@@ -170,7 +280,10 @@ export function Report({ track, answers, summary, model, saved, onAgain, onDownl
           <mark className="filler">Highlighted</mark> words are fillers;{" "}
           <mark className="hedge">underlined</mark> ones are hedges. Speech recognition tends to
           tidy up “um” and “uh”, so the filler count is a minimum. Targets for pace (120–165 words a
-          minute) and length are common coaching guidelines, not hard rules.
+          minute) and length are common coaching guidelines, not hard rules. Eye contact is estimated
+          from your head angle and where your irises sit in your eyes; it is not exact eye tracking.
+          {coach &&
+            " The AI interviewer is a small language model running on this device: treat its notes as a second opinion. Quotes are checked against your transcript before they're shown."}
         </p>
       </aside>
     </section>

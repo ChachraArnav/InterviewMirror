@@ -27,7 +27,7 @@ export interface Transcriber {
   status(): ModelStatus;
 }
 
-class Observable {
+export class Observable {
   private listeners = new Set<(status: ModelStatus) => void>();
   protected current: ModelStatus = { state: "idle" };
 

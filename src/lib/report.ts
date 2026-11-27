@@ -26,17 +26,31 @@ export function sessionMarkdown(session: SavedSession): string {
       track.id === ("behavioural" satisfies TrackId),
     );
     lines.push(
-      `## ${i + 1}. ${answer.question}`,
+      `## ${i + 1}. ${answer.followUp ? "Follow-up: " : ""}${answer.question}`,
       "",
       `> ${answer.transcript || "(no speech picked up)"}`,
       "",
       `Length ${formatSeconds(answer.metrics.speakingSeconds)} · ` +
         `${answer.metrics.wordsPerMinute ?? "n/a"} wpm · ` +
-        `${answer.metrics.fillers} fillers · longest pause ${answer.metrics.longestPause.toFixed(1)} s`,
+        `${answer.metrics.fillers} fillers · longest pause ${answer.metrics.longestPause.toFixed(1)} s` +
+        (answer.eyeContact !== undefined ? ` · eye contact ${Math.round(answer.eyeContact * 100)}%` : ""),
       "",
       ...notes.map((n) => `- ${n}`),
       "",
     );
+    if (answer.feedback) {
+      const f = answer.feedback;
+      lines.push(
+        "**Interviewer's notes (AI, on-device)**",
+        "",
+        ...f.checks.map(
+          (c) => `- ${c.label}: ${c.present ? "covered" : "missing"}${c.quote ? ` ("${c.quote}")` : ""}`,
+        ),
+        ...(f.strength ? [`- Worked well: ${f.strength}`] : []),
+        ...f.improvements.map((t) => `- To improve: ${t}`),
+        "",
+      );
+    }
   });
   lines.push("_Analysed on-device by Interview Mirror. Nothing was uploaded._", "");
   return lines.join("\n");

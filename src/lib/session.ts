@@ -1,4 +1,6 @@
 import type { AnswerMetrics, SpeechTiming } from "./analysis";
+import type { CoachFeedback } from "./coach";
+import type { GazeSummary } from "./gaze";
 import type { Question, TrackId } from "./questions";
 
 export interface Answer {
@@ -12,6 +14,10 @@ export interface Answer {
   transcript?: string;
   timing?: SpeechTiming | null;
   metrics?: AnswerMetrics;
+  feedback?: CoachFeedback;
+  gaze?: GazeSummary;
+  /** Why there is no AI feedback, when it was switched on. */
+  feedbackNote?: string;
 }
 
 export interface SavedAnswer {
@@ -19,6 +25,10 @@ export interface SavedAnswer {
   transcript: string;
   durationSeconds: number;
   metrics: Omit<AnswerMetrics, "marks">;
+  followUp?: boolean;
+  feedback?: CoachFeedback;
+  /** Share of the answer spent looking at the camera, 0–1. */
+  eyeContact?: number;
 }
 
 export interface SavedSession {
@@ -83,6 +93,9 @@ export function toSaved(id: string, track: TrackId, answers: Answer[], date = ne
           transcript: a.transcript ?? "",
           durationSeconds: a.durationSeconds,
           metrics,
+          ...(a.question.followUpOf ? { followUp: true } : {}),
+          ...(a.feedback ? { feedback: a.feedback } : {}),
+          ...(a.gaze?.eyeContact != null ? { eyeContact: a.gaze.eyeContact } : {}),
         };
       }),
   };
@@ -114,4 +127,12 @@ export function summarise(metrics: Omit<AnswerMetrics, "marks">[]): SessionSumma
     fillersPerMinute: enough ? Math.round((fillers / minutes) * 10) / 10 : null,
     hedges: metrics.reduce((n, m) => n + m.hedges, 0),
   };
+}
+
+/** Average eye contact across answers that measured it, weighted by speaking time. */
+export function averageEyeContact(answers: SavedAnswer[]): number | null {
+  const measured = answers.filter((a) => a.eyeContact !== undefined && a.metrics.speakingSeconds > 0);
+  const seconds = measured.reduce((n, a) => n + a.metrics.speakingSeconds, 0);
+  if (!seconds) return null;
+  return measured.reduce((n, a) => n + a.eyeContact! * a.metrics.speakingSeconds, 0) / seconds;
 }

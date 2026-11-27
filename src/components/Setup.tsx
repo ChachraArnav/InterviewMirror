@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { checkGpu, COACH_MODELS, type CoachSize, type GpuSupport } from "../lib/coachEngine";
 import { parseCustomQuestions, TRACKS, type TrackId } from "../lib/questions";
 import { Mirror } from "./Mirror";
 
@@ -9,6 +10,9 @@ export interface SetupChoice {
   custom: string;
   speak: boolean;
   camera: boolean;
+  coach: boolean;
+  coachSize: CoachSize;
+  followUps: boolean;
 }
 
 interface Props {
@@ -23,6 +27,23 @@ export function Setup({ initial, onStart }: Props) {
   const customCount = parseCustomQuestions(choice.custom).length;
   const canStart = choice.track !== "custom" || customCount > 0;
   const update = (patch: Partial<SetupChoice>) => setChoice((c) => ({ ...c, ...patch }));
+  const [gpu, setGpu] = useState<GpuSupport | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const check: Promise<GpuSupport> =
+      import.meta.env.VITE_COACH === "mock" ? Promise.resolve({ ok: true, f16: true }) : checkGpu();
+    void check.then((result) => {
+      if (!live) return;
+      setGpu(result);
+      if (!result.ok) setChoice((c) => ({ ...c, coach: false }));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const coachOn = choice.coach && gpu?.ok === true;
 
   return (
     <section className="setup">
@@ -31,9 +52,10 @@ export function Setup({ initial, onStart }: Props) {
           Practise the interview out loud, then read back what you actually said.
         </h1>
         <p className="lede">
-          Interview Mirror asks you real interview questions and listens to your answers. You get a
-          transcript with every “um” and “like” marked, your speaking pace, your pauses and specific
-          things to fix. It all runs in this browser: your voice and video are never uploaded.
+          Interview Mirror asks you real interview questions and listens to your answers. An AI
+          interviewer checks how your answer is structured and asks you a follow-up, like the real
+          thing. You also get a transcript with every “um” and “like” marked, your pace and your
+          pauses. It all runs in this browser: your voice and video are never uploaded.
         </p>
         <div className="setup-mirror">
           <Mirror stream={null} placeholder={<span>Your camera appears here once you start.</span>} />
@@ -121,12 +143,59 @@ export function Setup({ initial, onStart }: Props) {
           </label>
         </fieldset>
 
+        <fieldset className="coach-options">
+          <legend>AI interviewer</legend>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={coachOn}
+              disabled={gpu?.ok !== true}
+              onChange={(e) => update({ coach: e.target.checked })}
+            />
+            Review what I said and ask follow-up questions
+          </label>
+          {gpu === null && <p className="field-help">Checking whether this device can run it…</p>}
+          {gpu && !gpu.ok && (
+            <p className="field-help">
+              Not available here: {gpu.reason} You still get the transcript and delivery feedback.
+            </p>
+          )}
+          {coachOn && (
+            <>
+              <div className="segmented sizes">
+                {(Object.keys(COACH_MODELS) as CoachSize[]).map((size) => (
+                  <label key={size} className={choice.coachSize === size ? "is-selected" : ""}>
+                    <input
+                      type="radio"
+                      name="coach-size"
+                      value={size}
+                      checked={choice.coachSize === size}
+                      onChange={() => update({ coachSize: size })}
+                    />
+                    {COACH_MODELS[size].label}
+                    <small>{COACH_MODELS[size].size}</small>
+                  </label>
+                ))}
+              </div>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={choice.followUps}
+                  onChange={(e) => update({ followUps: e.target.checked })}
+                />
+                Ask me a follow-up after each answer
+              </label>
+            </>
+          )}
+        </fieldset>
+
         <button type="submit" className="button primary wide" disabled={!canStart}>
           Start interview
         </button>
         <p className="fine-print">
-          The first time, your browser downloads a speech-recognition model (about 80 MB). It's
-          cached after that.
+          The first time, your browser downloads a speech-recognition model (about 80 MB)
+          {coachOn ? ` and the AI interviewer (${COACH_MODELS[choice.coachSize].size})` : ""}. Both
+          are cached after that and run on this device.
         </p>
       </form>
     </section>

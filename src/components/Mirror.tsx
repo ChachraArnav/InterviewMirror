@@ -55,17 +55,20 @@ interface MirrorProps {
   recording?: boolean;
   /** Shown inside the glass when there is no camera picture. */
   placeholder?: React.ReactNode;
+  /** Lets the interview read frames for eye-contact tracking. */
+  videoRef?: React.RefObject<HTMLVideoElement | null>;
 }
 
-export function Mirror({ stream, recording = false, placeholder }: MirrorProps) {
+export function Mirror({ stream, recording = false, placeholder, videoRef }: MirrorProps) {
   const frame = useRef<HTMLDivElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
+  const ownVideo = useRef<HTMLVideoElement>(null);
+  const video = videoRef ?? ownVideo;
   const spots = useMemo(bulbPositions, []);
   const hasVideo = !!stream && stream.getVideoTracks().length > 0;
 
   useEffect(() => {
     if (video.current) video.current.srcObject = hasVideo ? stream : null;
-  }, [stream, hasVideo]);
+  }, [stream, hasVideo, video]);
 
   useMicLevel(stream, frame);
 

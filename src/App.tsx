@@ -4,8 +4,11 @@ import { History } from "./components/History";
 import { Interview, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
 import { Setup, type SetupChoice } from "./components/Setup";
-import { analyseTiming, measureAnswer } from "./lib/analysis";
+import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
 import { decodeRecording, SAMPLE_RATE } from "./lib/audio";
+import { MIN_WORDS_FOR_COACH } from "./lib/coach";
+import { summariseGaze } from "./lib/gaze";
+import { getCoach } from "./lib/coachEngine";
 import { parseCustomQuestions, pickQuestions, questionsFor, trackById, type Question } from "./lib/questions";
 import { sessionMarkdown } from "./lib/report";
 import { saveSession, summarise, toSaved, type Answer, type SavedSession } from "./lib/session";
@@ -13,13 +16,21 @@ import { getTranscriber, type ModelStatus } from "./lib/transcriber";
 
 type Screen = "setup" | "interview" | "report" | "history";
 
-const DEFAULT_CHOICE: SetupChoice = { track: "behavioural", count: 3, custom: "", speak: true, camera: true };
+const DEFAULT_CHOICE: SetupChoice = {
+  track: "behavioural",
+  count: 3,
+  custom: "",
+  speak: true,
+  camera: true,
+  coach: true,
+  coachSize: "fast",
+  followUps: true,
+};
 
-function useModelStatus(): ModelStatus {
-  const transcriber = getTranscriber();
+function useStatus(source: { subscribe: (l: () => void) => () => void; status: () => ModelStatus }) {
   return useSyncExternalStore(
-    (listener) => transcriber.subscribe(listener),
-    () => transcriber.status(),
+    (listener) => source.subscribe(listener),
+    () => source.status(),
   );
 }
 
@@ -40,7 +51,9 @@ export default function App() {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [saved, setSaved] = useState(false);
-  const model = useModelStatus();
+  const model = useStatus(getTranscriber());
+  const coach = useStatus(getCoach());
+  const coachOn = useRef(false);
   const track = trackById(choice.track);
   const urls = useRef<string[]>([]);
 
@@ -60,10 +73,12 @@ export default function App() {
     setSaved(false);
     setSessionId(crypto.randomUUID());
     getTranscriber().load();
+    coachOn.current = next.coach;
+    if (next.coach) getCoach().load(next.coachSize);
     setScreen("interview");
   };
 
-  const onAnswer = useCallback((recorded: RecordedAnswer) => {
+  const onAnswer = useCallback((recorded: RecordedAnswer): Promise<Answer> => {
     const mediaUrl = URL.createObjectURL(recorded.media);
     urls.current.push(mediaUrl);
     setAnswers((list) => [
@@ -74,26 +89,56 @@ export default function App() {
         hasVideo: recorded.hasVideo,
         durationSeconds: recorded.durationSeconds,
         status: "processing",
+        ...(recorded.gaze ? { gaze: summariseGaze(recorded.gaze, recorded.durationSeconds) } : {}),
       },
     ]);
     // Each recording has its own object URL, so it doubles as the answer's id.
-    const update = (patch: Partial<Answer>) =>
+    let latest: Answer = {
+      question: recorded.question,
+      mediaUrl,
+      hasVideo: recorded.hasVideo,
+      durationSeconds: recorded.durationSeconds,
+      status: "processing",
+      ...(recorded.gaze ? { gaze: summariseGaze(recorded.gaze, recorded.durationSeconds) } : {}),
+    };
+    const update = (patch: Partial<Answer>) => {
+      latest = { ...latest, ...patch };
       setAnswers((list) => list.map((a) => (a.mediaUrl === mediaUrl ? { ...a, ...patch } : a)));
+    };
 
-    void (async () => {
+    return (async () => {
       try {
         const samples = await decodeRecording(recorded.audio);
         const timing = analyseTiming(samples, SAMPLE_RATE);
         const transcript = timing.heard ? await getTranscriber().transcribe(samples) : "";
-        update({
-          status: "done",
-          transcript,
-          timing,
-          metrics: measureAnswer(transcript, timing, recorded.durationSeconds),
-        });
+        const metrics = measureAnswer(transcript, timing, recorded.durationSeconds);
+        if (!coachOn.current) {
+          update({ status: "done", transcript, timing, metrics });
+          return latest;
+        }
+        // Show delivery feedback straight away; the AI review fills in after.
+        update({ transcript, timing, metrics });
+        if (countWords(transcript) < MIN_WORDS_FOR_COACH) {
+          update({ status: "done", feedbackNote: "Too short for the AI interviewer to review." });
+          return latest;
+        }
+        try {
+          const feedback = await getCoach().review({
+            track: recorded.question.track,
+            question: recorded.question.text,
+            transcript,
+          });
+          update({ status: "done", feedback });
+        } catch (error) {
+          update({
+            status: "done",
+            feedbackNote: `The AI interviewer couldn't review this answer: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
       } catch (error) {
         update({ status: "error", error: error instanceof Error ? error.message : String(error) });
       }
+      return latest;
     })();
   }, []);
 
@@ -118,7 +163,8 @@ export default function App() {
           Interview Mirror
         </button>
         <nav>
-          <ModelPill status={model} />
+          <ModelPill status={model} name="Speech model" />
+          {choice.coach && <ModelPill status={coach} name="AI interviewer" />}
           {screen !== "interview" && (
             <button type="button" className="link" onClick={() => setScreen("history")}>
               Progress
@@ -135,6 +181,8 @@ export default function App() {
             track={track}
             speak={choice.speak}
             camera={choice.camera}
+            followUps={choice.coach && choice.followUps}
+            coachReady={coach.state === "ready"}
             onAnswer={onAnswer}
             onFinish={() => setScreen("report")}
             onQuit={() => setScreen("report")}
@@ -146,6 +194,7 @@ export default function App() {
             answers={answers}
             summary={summary}
             model={model}
+            coach={choice.coach ? coach : null}
             saved={saved}
             onAgain={() => setScreen("setup")}
             onDownload={() => download(toSaved(sessionId, choice.track, answers))}
@@ -156,23 +205,23 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        Runs entirely in your browser. Speech recognition by Whisper (OpenAI, open source) via
-        Transformers.js. Built by Arnav Chachra.
+        Runs entirely in your browser. Speech recognition: Whisper (OpenAI, open source) via
+        Transformers.js. AI interviewer: Qwen 2.5 or Llama 3.2 via WebLLM. Built by Arnav Chachra.
       </footer>
     </div>
   );
 }
 
-function ModelPill({ status }: { status: ModelStatus }) {
+function ModelPill({ status, name }: { status: ModelStatus; name: string }) {
   if (status.state === "idle") return null;
   const text =
     status.state === "ready"
-      ? "Speech model ready"
+      ? `${name} ready`
       : status.state === "error"
-        ? "Speech model failed to load"
+        ? `${name} failed to load`
         : status.fraction === null
-          ? "Loading speech model"
-          : `Loading speech model ${Math.round(status.fraction * 100)}%`;
+          ? `Loading ${name.toLowerCase()}`
+          : `Loading ${name.toLowerCase()} ${Math.round(status.fraction * 100)}%`;
   return (
     <span className={`pill ${status.state}`} role="status">
       {text}

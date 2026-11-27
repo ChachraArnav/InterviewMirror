@@ -5,7 +5,9 @@ export type TrackId = "behavioural" | "technical" | "general" | "custom";
 export interface Question {
   id: string;
   text: string;
-  track: Exclude<TrackId, "custom"> | "custom";
+  track: TrackId;
+  /** Set on follow-up questions the AI interviewer asked about an earlier answer. */
+  followUpOf?: string;
 }
 
 export interface Track {

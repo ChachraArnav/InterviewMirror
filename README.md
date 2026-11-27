@@ -2,13 +2,19 @@
 
 [![CI](https://github.com/ChachraArnav/InterviewMirror/actions/workflows/ci.yml/badge.svg)](https://github.com/ChachraArnav/InterviewMirror/actions/workflows/ci.yml)
 
-Practise interview answers out loud, then read back what you actually said.
+An AI mock interviewer that runs entirely in your browser.
 
-Interview Mirror asks you real interview questions, records your answer from your webcam and microphone, and gives you feedback on how you said it. You get a transcript with filler words marked, your speaking pace, your pauses and specific things to fix. **It runs entirely in your browser.** Speech recognition happens on your own device, so your voice and video are never uploaded, and the app costs nothing to run.
+It asks you real interview questions out loud and records your answer on camera. Then three AI models, all running on your own device, review it:
+
+- **Whisper** turns your speech into a transcript.
+- **A small language model** checks how your answer is structured and asks a follow-up question about what you said, out loud, like a real interviewer.
+- **MediaPipe face tracking** estimates your eye contact and marks every moment you looked away.
+
+Nothing is uploaded and there is no server, so it costs nothing to run.
 
 ![Choosing a practice set](docs/screenshots/setup.png)
 
-<!-- Screenshot placeholder: add docs/screenshots/report.png from a real practice answer. -->
+<!-- Screenshot placeholder: add docs/screenshots/report.png from a real practice session. -->
 
 > **Live demo:** coming soon
 
@@ -18,50 +24,76 @@ Interview Mirror asks you real interview questions, records your answer from you
 | --- | --- |
 | **Question sets** | Behavioural, technical concepts (CS fundamentals), opening questions, or your own questions pasted from a job posting |
 | **Spoken questions** | Each question is read aloud with the browser's built-in voice |
-| **Mirror** | Your camera preview in a dressing-room-style mirror. The bulbs follow your microphone level, so you can see you're being heard |
-| **Transcript** | Whisper speech recognition, running on your device |
-| **Delivery feedback** | Filler words (um, uh, "like", "you know"), hedges ("I think", "maybe"), words per minute, answer length, long pauses, and "I" vs "we" in behavioural answers |
-| **Replay** | Watch each answer back next to its transcript |
-| **Progress** | Sessions saved in your browser, with filler words and pace charted over time; download any session as a Markdown report |
+| **AI follow-ups** | After each answer, the AI interviewer asks a follow-up about something you actually said |
+| **Interviewer's notes** | Behavioural answers are checked for Situation, Task, Action and Result, with your own words quoted as evidence; technical and opening answers have their own rubrics |
+| **Delivery** | Filler words (um, uh, "like", "you know"), hedges ("I think", "maybe"), words per minute, length, long pauses, "I" vs "we" |
+| **Eye contact** | Share of the answer spent looking at the camera, with look-aways marked under the replay; click one to watch it |
+| **Mirror** | Your camera preview in a dressing-room-style mirror; the bulbs follow your microphone level so you can see you're being heard |
+| **Progress** | Sessions saved in your browser, with filler words, pace and eye contact charted over time; download any session as a Markdown report |
 
 ## How it works
 
 ```
-camera + mic ──► MediaRecorder ──► audio clip ──► decode to 16 kHz mono
-                                                   │
-                         ┌─────────────────────────┴──────────────────────┐
-                         ▼                                                ▼
-              loudness analysis (main thread)             Whisper base.en in a Web Worker
-              speech start/end, pauses ≥ 2 s               (Transformers.js + ONNX Runtime, WebAssembly)
-                         │                                                │
-                         └──────────────► rule-based analysis ◄───────────┘
-                                          fillers, hedges, pace, length, notes
+camera + mic ──► MediaRecorder ──► audio clip ──► 16 kHz mono
+     │                                 │
+     │                    ┌────────────┴─────────────┐
+     │                    ▼                          ▼
+     │        loudness analysis             Whisper base.en (Web Worker)
+     │        speech time, pauses           Transformers.js + ONNX Runtime
+     │                    │                          │
+     │                    └──────► transcript ◄──────┘
+     │                                 │
+     │                 ┌───────────────┴────────────────┐
+     │                 ▼                                ▼
+     │      rule-based delivery analysis      AI interviewer (Web Worker, WebGPU)
+     │      fillers, hedges, pace, length     Qwen 2.5 1.5B or Llama 3.2 3B via WebLLM
+     │                                        rubric check + follow-up question
+     ▼
+MediaPipe Face Landmarker, 5 frames a second ──► eye contact + look-away moments
 ```
 
-- **Speech to text.** [Transformers.js](https://github.com/huggingface/transformers.js) runs OpenAI's open-source Whisper model (`Xenova/whisper-base.en`, 8-bit, about 80 MB) with WebAssembly. It runs in a Web Worker so the interface never freezes, and it transcribes the previous answer while you answer the next one. The model downloads once and is cached by the browser.
-- **Pauses and speaking time** come straight from the audio, not the transcript. The clip is split into 30 ms frames and each frame's loudness (RMS) is compared with a threshold that adapts to the room: 15% of the way from the background noise level to the speech level. Silences of 2 s or more between the first and last speech count as pauses.
-- **Pace** is words divided by the time from first to last speech, so thinking time before you start doesn't count against you.
-- **Filler words** are matched with context rules: "like" counts only next to a comma or after "and", "so" or "just" ("it was, like, slow"), not in "I like Python". "You know" counts only as a tag ("…, you know, …"), not in "Do you know…".
-- **Coaching notes** come from the measurements with plain thresholds: 120–165 words a minute, at most 2 fillers a minute, and a length target per question type (for example 1–2 minutes for behavioural answers). These are common coaching guidelines, not hard rules.
+**Speech to text.** [Transformers.js](https://github.com/huggingface/transformers.js) runs OpenAI's open-source Whisper (`Xenova/whisper-base.en`, 8-bit, about 80 MB) with WebAssembly in a Web Worker. It transcribes your last answer while you start the next one.
+
+**AI interviewer.** [WebLLM](https://github.com/mlc-ai/web-llm) runs an open language model on the device's GPU through WebGPU. You choose Qwen 2.5 1.5B (about 1 GB, faster) or Llama 3.2 3B (about 2 GB, sharper). The model gets the question, your transcript and a rubric for the question type, and its reply is constrained to a JSON schema. The app doesn't take the model's word for it:
+
+- A rubric part counts as covered only if the quote the model gives actually appears in your transcript. An invented quote is dropped and the part is marked missing.
+- Suggestions are trimmed and capped at three, and the follow-up is forced into question form.
+- A follow-up never gets its own follow-up, and you can skip any follow-up.
+
+**Eye contact.** [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) finds 478 points on your face and your head's rotation, five times a second while you answer. A frame counts as "looking at the camera" when your head is within 18° of facing the camera and your irises sit near the middle of your eyes. Look-aways shorter than 1.5 s are treated as glances and not flagged.
+
+**Delivery** is rule-based and measured, not guessed:
+
+- **Pauses** come from the audio itself. The clip is split into 30 ms frames and compared with a loudness threshold that adapts to the room. Silences of 2 s or more count as pauses.
+- **Pace** is words divided by the time from your first word to your last.
+- **Filler words** are matched with context rules: "like" counts in "it was, like, slow" but not in "I like Python".
+- **Targets:**
+  - pace of 120–165 words a minute
+  - at most 2 fillers a minute
+  - 70%+ eye contact
+  - a length target for each question type
+
+  These are common coaching guidelines, not hard rules.
 
 ## Privacy
 
 - Recordings stay in the page's memory and disappear when you close the tab.
-- Only text results (transcripts and measurements) are saved, in your browser's local storage. You can delete them from the Progress page.
-- No accounts, no server, no analytics. The only network requests are for the app itself and the one-time model download from Hugging Face.
+- Only text results are saved (transcripts, measurements and the AI's notes), in your browser's local storage. You can delete them from the Progress page.
+- No accounts, no server, no analytics. The only network requests fetch the app and the one-time model downloads (Hugging Face for Whisper and the language model, Google for the face model). Your audio, video and transcripts are never sent anywhere.
 
 ## Limitations
 
-- Whisper tends to tidy up "um" and "uh" when it transcribes, so the filler count is a minimum.
-- English only.
-- Transcription speed depends on the device: a two-minute answer can take a while to transcribe on an older laptop. You can keep answering while it works.
-- Pace and length targets are general guidelines; they don't judge what you said, only how you said it.
+- **Hardware.** The AI interviewer needs WebGPU: recent Chrome or Edge on a laptop or desktop with a reasonable graphics chip. Without it, the app says so and still gives the transcript, delivery and eye-contact feedback.
+- **AI quality.** Small language models are far weaker than ChatGPT-class models. Treat the interviewer's notes as a second opinion.
+- **Filler counts.** Whisper tends to tidy up "um" and "uh", so the filler count is a minimum.
+- **Eye contact** is an estimate from head angle and iris position, not real eye tracking. Glasses, low light or a camera far off to one side reduce accuracy.
+- **Language.** English only.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173 (use Chrome or Edge)
 ```
 
 Tests:
@@ -73,7 +105,16 @@ npm run test:e2e                 # browser tests
 npm run lint
 ```
 
-The browser tests use Chrome's fake camera and microphone and a build that swaps Whisper for a fixed transcript (`.env.e2e`), so they test the whole recording, decoding, timing and report flow without downloading the model. GitHub Actions runs lint, build, unit tests and browser tests on every push.
+The browser tests use Chrome's fake camera and microphone. They run on a build (`.env.e2e`) that swaps the three models for fixed replies, so they exercise the full flow without downloading anything:
+
+- recording and decoding
+- pause timing
+- the follow-up question
+- the interviewer's notes
+- eye-contact markers
+- saved progress
+
+GitHub Actions runs lint, build, unit tests and browser tests on every push.
 
 ## Project layout
 
@@ -81,27 +122,27 @@ The browser tests use Chrome's fake camera and microphone and a build that swaps
 src/
   App.tsx                  screens and answer processing
   components/
-    Setup.tsx              choose questions and options
-    Interview.tsx          spoken questions, recording, time limit, keyboard control
+    Setup.tsx              question set, options, AI interviewer settings
+    Interview.tsx          spoken questions, recording, follow-ups, keyboard control
     Mirror.tsx             camera preview with microphone-level bulbs
-    Report.tsx             per-answer feedback
+    Report.tsx             per-answer feedback, eye-contact strip, interviewer's notes
     History.tsx            saved sessions and trends
     Transcript.tsx         transcript with highlights
   lib/
     analysis.ts            fillers, hedges, pace, pauses, ratings, coaching notes
+    coach.ts               rubrics, prompt, JSON schema, quote-checked parsing
+    coachEngine.ts         WebLLM engine, WebGPU check, test mock
+    gaze.ts                head angles, iris position, eye-contact summary
+    gazeTracker.ts         MediaPipe Face Landmarker sampling, test mock
     audio.ts               decoding and recording formats
-    transcriber.ts         speech-to-text interface (Whisper worker or test mock)
+    transcriber.ts         Whisper worker interface, test mock
     questions.ts           question bank and custom questions
     session.ts             saving and summarising sessions
     report.ts              Markdown export
-  workers/whisper.worker.ts
+  workers/
+    whisper.worker.ts
+    coach.worker.ts
 tests/
   unit/                    Vitest
   e2e/                     Playwright
 ```
-
-## Roadmap
-
-- Camera feedback: eye contact and framing with MediaPipe face tracking, on-device.
-- Answer content: a small language model running in the browser (WebGPU) to check STAR structure and ask follow-up questions.
-- Questions tailored to a pasted job posting.
