@@ -1,5 +1,7 @@
 import {
+  buildFollowUpMessages,
   buildJobMessages,
+  cleanFollowUp,
   buildMessages,
   earlyFollowUp,
   jobSchema,
@@ -171,7 +173,23 @@ class WebLLMCoach extends Observable implements Coach {
   review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback> {
     return this.run((current) =>
       this.withGrammar(current, async (engine, grammar) => {
-        // Streamed, so the follow-up (written first) can be asked while the rest is still coming.
+        // Ask for the follow-up on its own first: a short prompt and a short reply,
+        // so the interview can move on while the full review is still being written.
+        let asked: string | null = null;
+        if (onFollowUp) {
+          try {
+            const reply = (await engine.chat.completions.create({
+              messages: buildFollowUpMessages(input),
+              temperature: 0.6,
+              max_tokens: 60,
+            })) as { choices: { message: { content: string | null } }[] };
+            const line = (reply.choices[0]?.message.content ?? "").trim().split("\n")[0] ?? "";
+            asked = cleanFollowUp(line.replace(/^["']+|["']+$/g, ""));
+          } catch (error) {
+            console.warn("Quick follow-up failed; it will come with the review.", error);
+          }
+          if (asked) onFollowUp(asked);
+        }
         const stream = (await engine.chat.completions.create({
           messages: buildMessages(input),
           temperature: 0.4,
@@ -189,18 +207,17 @@ class WebLLMCoach extends Observable implements Coach {
           choices: { delta?: { content?: string | null } }[];
         }>;
         let text = "";
-        let asked = false;
         for await (const chunk of stream) {
           text += chunk.choices[0]?.delta?.content ?? "";
+          // Fallback: if the quick request failed, ask as soon as the review writes one.
           if (!asked && onFollowUp) {
-            const question = earlyFollowUp(text);
-            if (question) {
-              asked = true;
-              onFollowUp(question);
-            }
+            asked = earlyFollowUp(text);
+            if (asked) onFollowUp(asked);
           }
         }
-        return parseFeedback(text, input);
+        const feedback = parseFeedback(text, input);
+        // Keep the report consistent with the question that was actually asked.
+        return asked ? { ...feedback, followUp: asked } : feedback;
       }),
     );
   }

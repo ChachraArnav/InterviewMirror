@@ -326,6 +326,23 @@ export function cleanFollowUp(value: unknown): string | null {
   return text.endsWith("?") ? text : `${text.replace(/[.!]+$/, "")}?`;
 }
 
+/** A tiny prompt that only asks for the follow-up, so it can be asked before the full review. */
+export function buildFollowUpMessages(input: CoachInput) {
+  const system = [
+    "You are a job interviewer.",
+    input.role ? `The candidate is interviewing for: ${input.role}.` : "",
+    "Ask one natural follow-up question about something the candidate actually said.",
+    "Under 25 words. Reply with the question only.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const user = `Question: ${input.question}\n\nTheir answer:\n"""${input.transcript.slice(0, 2500)}"""`;
+  return [
+    { role: "system" as const, content: system },
+    { role: "user" as const, content: user },
+  ];
+}
+
 /** Pull the follow-up out of a reply that is still being written, once it's complete. */
 export function earlyFollowUp(partial: string): string | null {
   const match = /"follow_up"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(partial);

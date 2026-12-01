@@ -95,3 +95,19 @@ describe("prompt and schema", () => {
     expect(user.content).toContain(input.transcript);
   });
 });
+
+describe("quick follow-up prompt", () => {
+  it("is short and carries the question, answer and role", async () => {
+    const { buildFollowUpMessages } = await import("../../src/lib/coach");
+    const [system, user] = buildFollowUpMessages({
+      track: "behavioural",
+      question: "Tell me about a team project.",
+      transcript: "I led a team of four and we built a budgeting app.",
+      role: "Junior Developer at Acme",
+    });
+    expect(system.content).toContain("Junior Developer at Acme");
+    expect(system.content.length).toBeLessThan(400);
+    expect(user.content).toContain("Tell me about a team project.");
+    expect(user.content).toContain("budgeting app");
+  });
+});
