@@ -79,3 +79,56 @@ test("the AI interviewer asks a follow-up and leaves notes", async ({ page }) =>
   await expect(notes.locator(".rubric li.missing .rubric-label")).toHaveText("Task");
   await expect(notes.locator("q").first()).toHaveText("in my second year I led a team project");
 });
+
+test("the AI interviewer shows better wording and a stronger answer", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Behavioural").click();
+  await page.getByText("Read each question aloud").click();
+  await page.getByText("Ask me a follow-up after each answer").click();
+  await page.getByRole("button", { name: "Start interview" }).click();
+  await expect(page.getByText("AI interviewer ready")).toBeVisible();
+  await page.getByRole("button", { name: "Start answering" }).click();
+  await page.waitForTimeout(2500);
+  await page.getByRole("button", { name: "Finish answer" }).click();
+  await page.getByRole("button", { name: "End interview" }).click();
+
+  const notes = page.locator(".interviewer").first();
+  await expect(notes).toBeVisible({ timeout: 20_000 });
+  // The rewrite of words that were really said is shown; the invented one is not.
+  await expect(notes.locator(".rewrites li")).toHaveCount(1);
+  await expect(notes.locator(".rewrite-said q")).toHaveText("I think the result was good");
+  await notes.getByText("See a stronger version of your answer").click();
+  await expect(notes.locator(".model-answer p").first()).toContainText("[your responsibility]");
+});
+
+test("job mode writes questions from a posting and reports fit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("For a specific job").click();
+  const start = page.getByRole("button", { name: "Start interview" });
+  await expect(start).toBeDisabled();
+  await page
+    .getByLabel("The job posting")
+    .fill(
+      "Junior Data Analyst, Northwind. You will write SQL queries, build dashboards and explain insights to managers. Requirements: SQL, Power BI or Tableau, clear communication, a degree in computer science or similar.",
+    );
+  await page.getByText("Read each question aloud").click();
+  await page.getByText("Ask me a follow-up after each answer").click();
+  await expect(start).toBeEnabled();
+  await start.click();
+
+  await expect(page.getByRole("heading", { name: "Why do you want to work as a data analyst at Northwind?" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip question" }).click();
+  await expect(page.getByRole("heading", { name: "Tell me about a time you used SQL to answer a question?" })).toBeVisible();
+  await page.getByRole("button", { name: "Start answering" }).click();
+  await page.waitForTimeout(2500);
+  await page.getByRole("button", { name: "Finish answer" }).click();
+  await page.getByRole("button", { name: "End interview" }).click();
+
+  await expect(page.getByRole("heading", { name: "Your interview for Junior Data Analyst at Northwind" })).toBeVisible();
+  const fit = page.locator(".job-fit");
+  await expect(fit).toBeVisible({ timeout: 20_000 });
+  await expect(fit.locator("li")).toHaveCount(3);
+  await expect(fit.locator("li.fit-shown .fit-requirement")).toHaveText("SQL");
+  await expect(fit.locator("li.fit-shown q")).toHaveText("I split the work into smaller tasks");
+  await expect(page.getByText("Tests: SQL")).toBeVisible();
+});

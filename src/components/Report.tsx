@@ -9,6 +9,7 @@ import {
 import { useRef } from "react";
 
 import type { CoachFeedback } from "../lib/coach";
+import { jobFit } from "../lib/jobFit";
 import { gazeNote, rateEyeContact, type GazeSummary } from "../lib/gaze";
 import type { Track } from "../lib/questions";
 import type { Answer, SessionSummary } from "../lib/session";
@@ -23,6 +24,8 @@ interface Props {
   /** The AI interviewer's status, or null when it is switched off. */
   coach: ModelStatus | null;
   saved: boolean;
+  /** Job mode: the role and the requirements the questions tested. */
+  job?: { role: string; requirements: string[] } | null;
   onAgain: () => void;
   onDownload: () => void;
   onHistory: () => void;
@@ -72,13 +75,68 @@ function InterviewerNotes({ feedback }: { feedback: CoachFeedback }) {
         </p>
       )}
       {feedback.improvements.length > 0 && (
-        <ul className="notes">
-          {feedback.improvements.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ul>
+        <>
+          <h4 className="notes-title">What to change</h4>
+          <ul className="notes">
+            {feedback.improvements.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(feedback.rewrites ?? []).length > 0 && (
+        <>
+          <h4 className="notes-title">Say it this way instead</h4>
+          <ul className="rewrites">
+            {feedback.rewrites.map((r) => (
+              <li key={r.said}>
+                <span className="rewrite-said">
+                  You said <q>{r.said}</q>
+                </span>
+                <span className="rewrite-better">
+                  Try <q>{r.better}</q>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {feedback.modelAnswer && (
+        <details className="model-answer">
+          <summary>See a stronger version of your answer</summary>
+          <p>{feedback.modelAnswer}</p>
+          <p className="fine-print">
+            Built from what you said. Fill in the [brackets] with your real details; the AI
+            doesn&apos;t know them and shouldn&apos;t guess.
+          </p>
+        </details>
       )}
     </div>
+  );
+}
+
+function JobFit({ role, requirements, answers }: { role: string; requirements: string[]; answers: Answer[] }) {
+  const items = jobFit(requirements, answers);
+  const shown = items.filter((i) => i.status === "shown").length;
+  return (
+    <section className="job-fit" aria-label="Fit for this role">
+      <h2>Fit for {role}</h2>
+      <p className="lede">
+        You showed {shown} of the {items.length} requirements the interview tested. A requirement
+        only counts when your own words back it up.
+      </p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.requirement} className={`fit-${item.status}`}>
+            <span className="fit-requirement">{item.requirement}</span>
+            <span className="fit-status">
+              {item.status === "shown" ? "Shown" : item.status === "not-shown" ? "Not shown yet" : "Not checked"}
+            </span>
+            {item.quote && <q>{item.quote}</q>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -146,7 +204,7 @@ function coachMessage(coach: ModelStatus | null) {
   return "The AI interviewer is reviewing this answer…";
 }
 
-export function Report({ track, answers, summary, model, coach, saved, onAgain, onDownload, onHistory }: Props) {
+export function Report({ track, answers, summary, model, coach, saved, job, onAgain, onDownload, onHistory }: Props) {
   const processing = answers.some((a) => a.status === "processing");
 
   if (answers.length === 0) {
@@ -165,7 +223,9 @@ export function Report({ track, answers, summary, model, coach, saved, onAgain, 
     <section className="report">
       <header className="report-header">
         <div>
-          <h1 className="display small">Your {track.name.toLowerCase()} practice</h1>
+          <h1 className="display small">
+            {job ? `Your interview for ${job.role}` : `Your ${track.name.toLowerCase()} practice`}
+          </h1>
           <p className="lede">
             {processing
               ? modelMessage(model)
@@ -208,6 +268,8 @@ export function Report({ track, answers, summary, model, coach, saved, onAgain, 
         </div>
       )}
 
+      {job && !processing && <JobFit role={job.role} requirements={job.requirements} answers={answers} />}
+
       <ol className="answers">
         {answers.map((answer, i) => (
           <li key={i} className="answer">
@@ -217,6 +279,9 @@ export function Report({ track, answers, summary, model, coach, saved, onAgain, 
             <div className="answer-body">
               {answer.question.followUpOf && <p className="follow-up-tag">AI follow-up question</p>}
               <h2 className="answer-question">{answer.question.text}</h2>
+              {answer.question.requirement && (
+                <p className="requirement-tag">Tests: {answer.question.requirement}</p>
+              )}
               {answer.status === "processing" && !answer.metrics && (
                 <p className="pending">{modelMessage(model)}</p>
               )}

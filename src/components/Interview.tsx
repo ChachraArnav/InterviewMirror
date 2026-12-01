@@ -21,6 +21,12 @@ export interface RecordedAnswer {
   gaze: GazeSample[] | null;
 }
 
+/** What happens to a recorded answer: the full analysis, and the follow-up as soon as it exists. */
+export interface AnswerJob {
+  answer: Promise<Answer>;
+  followUp: Promise<string | null>;
+}
+
 interface Props {
   questions: Question[];
   track: Track;
@@ -29,7 +35,7 @@ interface Props {
   /** Ask an AI follow-up after each main question. */
   followUps: boolean;
   coachReady: boolean;
-  onAnswer: (answer: RecordedAnswer) => Promise<Answer>;
+  onAnswer: (answer: RecordedAnswer) => AnswerJob;
   onFinish: () => void;
   onQuit: () => void;
 }
@@ -202,7 +208,7 @@ export function Interview({
       current.media.onstop = () => resolve(new Blob(current.chunks, { type: current.media.mimeType }));
       current.media.stop();
     });
-    const processed = onAnswer({
+    const job = onAnswer({
       question,
       audio,
       media,
@@ -225,15 +231,17 @@ export function Interview({
           },
         };
       });
-      const answer = await Promise.race([processed, timeout]);
+      const asked = await Promise.race([job.followUp, timeout]);
       waiting.current = null;
-      const text = cancelled ? null : (answer?.feedback?.followUp ?? null);
+      const text = cancelled ? null : asked;
       if (text) {
         const followUp: Question = {
           id: `${question.id}-follow-up`,
           text,
           track: question.track,
           followUpOf: question.id,
+          ...(question.kind ? { kind: question.kind } : {}),
+          ...(question.requirement ? { requirement: question.requirement } : {}),
         };
         queue.current = [...queue.current.slice(0, index + 1), followUp, ...queue.current.slice(index + 1)];
         setQuestions(queue.current);

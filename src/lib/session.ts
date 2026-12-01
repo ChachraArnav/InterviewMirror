@@ -26,6 +26,8 @@ export interface SavedAnswer {
   durationSeconds: number;
   metrics: Omit<AnswerMetrics, "marks">;
   followUp?: boolean;
+  /** Job mode: the job requirement this question tested. */
+  requirement?: string;
   feedback?: CoachFeedback;
   /** Share of the answer spent looking at the camera, 0–1. */
   eyeContact?: number;
@@ -35,6 +37,8 @@ export interface SavedSession {
   id: string;
   date: string;
   track: TrackId;
+  /** Job mode: the role the interview was for. */
+  role?: string;
   answers: SavedAnswer[];
 }
 
@@ -78,11 +82,18 @@ export function clearSessions(): void {
   }
 }
 
-export function toSaved(id: string, track: TrackId, answers: Answer[], date = new Date()): SavedSession {
+export function toSaved(
+  id: string,
+  track: TrackId,
+  answers: Answer[],
+  date = new Date(),
+  role?: string,
+): SavedSession {
   return {
     id,
     date: date.toISOString(),
     track,
+    ...(role ? { role } : {}),
     answers: answers
       .filter((a) => a.status === "done" && a.metrics)
       .map((a) => {
@@ -94,6 +105,7 @@ export function toSaved(id: string, track: TrackId, answers: Answer[], date = ne
           durationSeconds: a.durationSeconds,
           metrics,
           ...(a.question.followUpOf ? { followUp: true } : {}),
+          ...(a.question.requirement ? { requirement: a.question.requirement } : {}),
           ...(a.feedback ? { feedback: a.feedback } : {}),
           ...(a.gaze?.eyeContact != null ? { eyeContact: a.gaze.eyeContact } : {}),
         };

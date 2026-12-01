@@ -13,6 +13,10 @@ import type { WorkerRequest, WorkerResponse } from "../lib/transcriber";
 export const MODEL = "Xenova/whisper-base.en";
 
 env.allowLocalModels = false;
+// Leave cores free for the camera, the page and the AI interviewer, so the
+// interview doesn't stutter while the last answer is being transcribed.
+const onnx = (env.backends as { onnx?: { wasm?: { numThreads?: number } } }).onnx;
+if (onnx?.wasm) onnx.wasm.numThreads = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
 
 type Transcribe = (
   audio: Float32Array,

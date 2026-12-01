@@ -1,6 +1,9 @@
 import type { LengthTarget } from "./analysis";
 
-export type TrackId = "behavioural" | "technical" | "general" | "custom";
+export type TrackId = "behavioural" | "technical" | "general" | "custom" | "job";
+
+/** The question types the AI interviewer has a rubric for. */
+export type QuestionKind = "behavioural" | "technical" | "general";
 
 export interface Question {
   id: string;
@@ -8,6 +11,10 @@ export interface Question {
   track: TrackId;
   /** Set on follow-up questions the AI interviewer asked about an earlier answer. */
   followUpOf?: string;
+  /** Job mode: the type of question, which picks its rubric. */
+  kind?: QuestionKind;
+  /** Job mode: the requirement from the job posting this question tests. */
+  requirement?: string;
 }
 
 export interface Track {
@@ -48,9 +55,16 @@ export const TRACKS: Track[] = [
     target: { min: 45, max: 120 },
     hint: "Answer as you would in the real interview.",
   },
+  {
+    id: "job",
+    name: "For a specific job",
+    description: "Paste a job posting. The AI interviewer writes questions for that role and checks your fit.",
+    target: { min: 45, max: 120 },
+    hint: "Tie your answer to what this job needs.",
+  },
 ];
 
-const BANK: Record<Exclude<TrackId, "custom">, string[]> = {
+const BANK: Record<QuestionKind, string[]> = {
   behavioural: [
     "Tell me about a time you disagreed with a teammate. How did you handle it?",
     "Describe a project you're proud of. What was your part in it?",
@@ -95,7 +109,7 @@ const BANK: Record<Exclude<TrackId, "custom">, string[]> = {
   ],
 };
 
-export function questionsFor(track: Exclude<TrackId, "custom">): Question[] {
+export function questionsFor(track: QuestionKind): Question[] {
   return BANK[track].map((text, i) => ({ id: `${track}-${i}`, text, track }));
 }
 

@@ -82,7 +82,7 @@ describe("parseFeedback", () => {
 describe("prompt and schema", () => {
   it("uses the rubric for the question type", () => {
     for (const track of ["behavioural", "technical", "general", "custom"] as const) {
-      const schema = responseSchema(track);
+      const schema = responseSchema({ track });
       for (const part of RUBRICS[track]) expect(schema.required).toContain(part.key);
       expect(schema.required).toContain("follow_up");
     }
@@ -90,7 +90,7 @@ describe("prompt and schema", () => {
 
   it("includes the question and transcript, and tells the model not to invent details", () => {
     const [system, user] = buildMessages(input);
-    expect(system.content).toMatch(/Never invent details/);
+    expect(system.content).toMatch(/Never invent experiences/);
     expect(user.content).toContain(input.question);
     expect(user.content).toContain(input.transcript);
   });

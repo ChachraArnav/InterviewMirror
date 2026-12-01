@@ -9,7 +9,7 @@ export function sessionMarkdown(session: SavedSession): string {
   const summary = summarise(session.answers.map((a) => a.metrics));
   const date = new Date(session.date).toLocaleString();
   const lines = [
-    `# Interview Mirror practice: ${track.name}`,
+    session.role ? `# Interview Mirror practice: ${session.role}` : `# Interview Mirror practice: ${track.name}`,
     "",
     `${date} · ${summary.answers} answer${summary.answers === 1 ? "" : "s"}`,
     "",
@@ -27,6 +27,7 @@ export function sessionMarkdown(session: SavedSession): string {
     );
     lines.push(
       `## ${i + 1}. ${answer.followUp ? "Follow-up: " : ""}${answer.question}`,
+      ...(answer.requirement ? ["", `_Tests: ${answer.requirement}_`] : []),
       "",
       `> ${answer.transcript || "(no speech picked up)"}`,
       "",
@@ -48,7 +49,9 @@ export function sessionMarkdown(session: SavedSession): string {
         ),
         ...(f.strength ? [`- Worked well: ${f.strength}`] : []),
         ...f.improvements.map((t) => `- To improve: ${t}`),
+        ...(f.rewrites ?? []).map((r) => `- Instead of "${r.said}", try: "${r.better}"`),
         "",
+        ...(f.modelAnswer ? ["**A stronger version (fill in the brackets with your real details)**", "", `> ${f.modelAnswer}`, ""] : []),
       );
     }
   });

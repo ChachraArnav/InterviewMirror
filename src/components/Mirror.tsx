@@ -29,7 +29,14 @@ export function useMicLevel(stream: MediaStream | null, target: React.RefObject<
     const data = new Float32Array(analyser.fftSize);
     let frame = 0;
     let smoothed = 0;
-    const tick = () => {
+    let shown = -1;
+    let last = 0;
+    const tick = (now = 0) => {
+      frame = requestAnimationFrame(tick);
+      // About 30 updates a second is plenty for a light ring, and skipping tiny
+      // changes avoids restyling the bulbs on every frame.
+      if (now - last < 33) return;
+      last = now;
       analyser.getFloatTimeDomainData(data);
       let sum = 0;
       for (const v of data) sum += v * v;
@@ -37,10 +44,12 @@ export function useMicLevel(stream: MediaStream | null, target: React.RefObject<
       // Speech RMS sits roughly between 0.01 and 0.2; map that onto 0..1.
       const level = Math.min(1, Math.max(0, (Math.log10(rms + 1e-4) + 2) / 1.3));
       smoothed = level > smoothed ? level : smoothed * 0.9 + level * 0.1;
-      element.style.setProperty("--level", smoothed.toFixed(3));
-      frame = requestAnimationFrame(tick);
+      if (Math.abs(smoothed - shown) >= 0.02) {
+        shown = smoothed;
+        element.style.setProperty("--level", smoothed.toFixed(2));
+      }
     };
-    tick();
+    frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       source.disconnect();
@@ -60,7 +69,7 @@ interface MirrorProps {
 }
 
 export function Mirror({ stream, recording = false, placeholder, videoRef }: MirrorProps) {
-  const frame = useRef<HTMLDivElement>(null);
+  const bulbs = useRef<HTMLDivElement>(null);
   const ownVideo = useRef<HTMLVideoElement>(null);
   const video = videoRef ?? ownVideo;
   const spots = useMemo(bulbPositions, []);
@@ -70,10 +79,11 @@ export function Mirror({ stream, recording = false, placeholder, videoRef }: Mir
     if (video.current) video.current.srcObject = hasVideo ? stream : null;
   }, [stream, hasVideo, video]);
 
-  useMicLevel(stream, frame);
+  // The level only touches the bulb layer, never the video above it.
+  useMicLevel(stream, bulbs);
 
   return (
-    <div className={`mirror${recording ? " is-recording" : ""}`} ref={frame}>
+    <div className={`mirror${recording ? " is-recording" : ""}`}>
       <div className="mirror-glass">
         {hasVideo ? (
           <video ref={video} autoPlay muted playsInline aria-label="Your camera" />
@@ -82,14 +92,15 @@ export function Mirror({ stream, recording = false, placeholder, videoRef }: Mir
         )}
         {recording && <span className="rec-dot">Recording</span>}
       </div>
+      <div className="bulbs" ref={bulbs} aria-hidden="true">
       {spots.map((spot, i) => (
         <span
           key={i}
           className="bulb"
-          aria-hidden="true"
           style={{ ...spot, "--i": i / spots.length } as React.CSSProperties}
         />
       ))}
+      </div>
     </div>
   );
 }

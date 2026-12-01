@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { History } from "./components/History";
-import { Interview, type RecordedAnswer } from "./components/Interview";
+import { Interview, type AnswerJob, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
 import { Setup, type SetupChoice } from "./components/Setup";
 import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
@@ -15,12 +15,14 @@ import { sessionMarkdown } from "./lib/report";
 import { saveSession, summarise, toSaved, type Answer, type SavedSession } from "./lib/session";
 import { getTranscriber, type ModelStatus } from "./lib/transcriber";
 
-type Screen = "setup" | "interview" | "report" | "history";
+type Screen = "setup" | "preparing" | "interview" | "report" | "history";
 
 const DEFAULT_CHOICE: SetupChoice = {
   track: "behavioural",
   count: 3,
   custom: "",
+  posting: "",
+  resume: "",
   speak: true,
   camera: true,
   coach: true,
@@ -57,6 +59,14 @@ export default function App() {
   const coachOn = useRef(false);
   const track = trackById(choice.track);
   const urls = useRef<string[]>([]);
+  // Job mode: the role and the requirements the questions test.
+  const [job, setJob] = useState<{ role: string; requirements: string[] } | null>(null);
+  const jobRole = useRef<string | undefined>(undefined);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  // Advice already given this session, so the interviewer finds new points.
+  const advice = useRef<string[]>([]);
+  // Bumped when an interview starts or is abandoned, so a late plan is ignored.
+  const attempt = useRef(0);
 
   const releaseRecordings = () => {
     urls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -66,20 +76,55 @@ export default function App() {
 
   const start = (next: SetupChoice) => {
     releaseRecordings();
-    const pool =
-      next.track === "custom" ? parseCustomQuestions(next.custom) : questionsFor(next.track);
     setChoice(next);
-    setQuestions(next.track === "custom" ? pool : pickQuestions(pool, next.count));
     setAnswers([]);
     setSaved(false);
+    setSetupError(null);
     setSessionId(crypto.randomUUID());
+    advice.current = [];
     getTranscriber().load();
     coachOn.current = next.coach;
     if (next.coach) getCoach().load(next.coachSize);
-    setScreen("interview");
+
+    if (next.track !== "job") {
+      setJob(null);
+      jobRole.current = undefined;
+      const pool = next.track === "custom" ? parseCustomQuestions(next.custom) : questionsFor(next.track);
+      setQuestions(next.track === "custom" ? pool : pickQuestions(pool, next.count));
+      setScreen("interview");
+      return;
+    }
+
+    // Job mode: the AI interviewer reads the posting and writes the questions first.
+    setScreen("preparing");
+    const id = ++attempt.current;
+    getCoach()
+      .planJob({ posting: next.posting, resume: next.resume, count: next.count })
+      .then((plan) => {
+        if (id !== attempt.current) return;
+        jobRole.current = plan.role;
+        setJob({ role: plan.role, requirements: plan.questions.map((q) => q.requirement) });
+        setQuestions(
+          plan.questions.map((q, i) => ({
+            id: `job-${i}`,
+            text: q.text,
+            track: "job" as const,
+            kind: q.kind,
+            requirement: q.requirement,
+          })),
+        );
+        setScreen("interview");
+      })
+      .catch((error: unknown) => {
+        if (id !== attempt.current) return;
+        setSetupError(
+          `The AI interviewer couldn't prepare this interview: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        setScreen("setup");
+      });
   };
 
-  const onAnswer = useCallback((recorded: RecordedAnswer): Promise<Answer> => {
+  const onAnswer = useCallback((recorded: RecordedAnswer): AnswerJob => {
     const mediaUrl = URL.createObjectURL(recorded.media);
     urls.current.push(mediaUrl);
     setAnswers((list) => [
@@ -107,7 +152,13 @@ export default function App() {
       setAnswers((list) => list.map((a) => (a.mediaUrl === mediaUrl ? { ...a, ...patch } : a)));
     };
 
-    return (async () => {
+    // The follow-up arrives before the full review, so the interview can move on sooner.
+    let sendFollowUp: (question: string | null) => void = () => {};
+    const followUp = new Promise<string | null>((resolve) => {
+      sendFollowUp = resolve;
+    });
+
+    const answer = (async () => {
       try {
         if (recorded.audio.samples.length === 0) throw new Error(NO_AUDIO_MESSAGE);
         const samples = await toWhisperRate(recorded.audio);
@@ -127,9 +178,14 @@ export default function App() {
         try {
           const feedback = await getCoach().review({
             track: recorded.question.track,
+            kind: recorded.question.kind,
+            requirement: recorded.question.requirement,
+            role: jobRole.current,
             question: recorded.question.text,
             transcript,
-          });
+            previous: advice.current.slice(-6),
+          }, sendFollowUp);
+          advice.current.push(...feedback.improvements);
           update({ status: "done", feedback });
         } catch (error) {
           update({
@@ -142,15 +198,17 @@ export default function App() {
       }
       return latest;
     })();
+    void answer.then((a) => sendFollowUp(a.feedback?.followUp ?? null));
+    return { answer, followUp };
   }, []);
 
   // Save once every answer has been analysed.
   const finished = screen === "report" && answers.length > 0 && answers.every((a) => a.status !== "processing");
   useEffect(() => {
     if (finished && answers.some((a) => a.status === "done")) {
-      setSaved(saveSession(toSaved(sessionId, choice.track, answers)));
+      setSaved(saveSession(toSaved(sessionId, choice.track, answers, new Date(), job?.role)));
     }
-  }, [finished, answers, sessionId, choice.track]);
+  }, [finished, answers, sessionId, choice.track, job]);
 
   const summary = useMemo(() => {
     const done = answers.filter((a) => a.status === "done" && a.metrics).map((a) => a.metrics!);
@@ -165,7 +223,7 @@ export default function App() {
           Interview Mirror
         </button>
         <nav>
-          <ModelPill status={model} name="Speech model" />
+          {screen !== "preparing" && <ModelPill status={model} name="Speech model" />}
           {choice.coach && <ModelPill status={coach} name="AI interviewer" />}
           {screen !== "interview" && (
             <button type="button" className="link" onClick={() => setScreen("history")}>
@@ -176,7 +234,39 @@ export default function App() {
       </header>
 
       <main>
-        {screen === "setup" && <Setup initial={choice} onStart={start} />}
+        {screen === "setup" && (
+          <>
+            {setupError && (
+              <p className="callout error" role="alert">
+                {setupError}
+              </p>
+            )}
+            <Setup initial={choice} onStart={start} />
+          </>
+        )}
+        {screen === "preparing" && (
+          <section className="preparing" role="status">
+            <span className="thinking-dots" aria-hidden="true" />
+            <h1 className="display small">
+              {coach.state === "ready" ? "Reading the job posting…" : "Getting the AI interviewer ready…"}
+            </h1>
+            <p className="lede">
+              {coach.state === "loading"
+                ? `Downloading the AI model${coach.fraction ? ` (${Math.round(coach.fraction * 100)}%)` : ""}. This only happens the first time; after that it loads from your browser.`
+                : "Picking out what the role needs and writing questions for it."}
+            </p>
+            <button
+              type="button"
+              className="button quiet"
+              onClick={() => {
+                attempt.current++;
+                setScreen("setup");
+              }}
+            >
+              Back
+            </button>
+          </section>
+        )}
         {screen === "interview" && (
           <Interview
             questions={questions}
@@ -198,8 +288,9 @@ export default function App() {
             model={model}
             coach={choice.coach ? coach : null}
             saved={saved}
+            job={job}
             onAgain={() => setScreen("setup")}
-            onDownload={() => download(toSaved(sessionId, choice.track, answers))}
+            onDownload={() => download(toSaved(sessionId, choice.track, answers, new Date(), job?.role))}
             onHistory={() => setScreen("history")}
           />
         )}

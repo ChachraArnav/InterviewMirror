@@ -40,7 +40,7 @@ class FaceGazeTracker implements GazeTracker {
         const landmarker = await FaceLandmarker.createFromOptions(
           { wasmLoaderPath, wasmBinaryPath },
           {
-            baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+            baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
             runningMode: "VIDEO",
             numFaces: 1,
             outputFacialTransformationMatrixes: true,

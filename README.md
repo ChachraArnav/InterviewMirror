@@ -22,10 +22,12 @@ Nothing is uploaded and there is no server, so it costs nothing to run.
 
 | | |
 | --- | --- |
-| **Question sets** | Behavioural, technical concepts (CS fundamentals), opening questions, or your own questions pasted from a job posting |
+| **Job mode** | Paste a job posting (and optionally your resume). The AI interviewer picks the key requirements, writes questions for that role, and the report shows which requirements your answers actually backed up, quoting your words |
+| **Question sets** | Behavioural, technical concepts (CS fundamentals), opening questions, or your own questions |
 | **Spoken questions** | Each question is read aloud with the browser's built-in voice |
 | **AI follow-ups** | After each answer, the AI interviewer asks a follow-up about something you actually said |
 | **Interviewer's notes** | Behavioural answers are checked for Situation, Task, Action and Result, with your own words quoted as evidence; technical and opening answers have their own rubrics |
+| **Better wording** | Specific changes for each answer, "you said this, try this instead" rewrites of your own phrases, and a stronger version of your whole answer with [brackets] where only you know the details |
 | **Delivery** | Filler words (um, uh, "like", "you know"), hedges ("I think", "maybe"), words per minute, length, long pauses, "I" vs "we" |
 | **Eye contact** | Share of the answer spent looking at the camera, with look-aways marked under the replay; click one to watch it |
 | **Mirror** | Your camera preview in a dressing-room-style mirror; the bulbs follow your microphone level so you can see you're being heard |
@@ -57,6 +59,11 @@ MediaPipe Face Landmarker, 5 frames a second ──► eye contact + look-away m
 **AI interviewer.** [WebLLM](https://github.com/mlc-ai/web-llm) runs an open language model on the device's GPU through WebGPU. You choose Qwen 2.5 1.5B (about 1 GB, faster) or Llama 3.2 3B (about 2 GB, sharper). The model gets the question, your transcript and a rubric for the question type, and its reply is constrained to a JSON schema. The app doesn't take the model's word for it:
 
 - A rubric part counts as covered only if the quote the model gives actually appears in your transcript. An invented quote is dropped and the part is marked missing.
+- A "say it this way instead" rewrite is only shown if the words it replaces are really in your transcript.
+- The stronger version of your answer keeps your facts and marks missing details as [placeholders] instead of making them up.
+- Earlier advice in the session is passed back in, so the interviewer finds new points instead of repeating itself.
+- In job mode, a requirement only counts as shown when the model quotes your own words for it and the quote checks out.
+- The follow-up question is generated first and streamed, so the interview moves on before the rest of the review is finished.
 - Suggestions are trimmed and capped at three, and the follow-up is forced into question form.
 - A follow-up never gets its own follow-up, and you can skip any follow-up.
 
@@ -84,7 +91,7 @@ MediaPipe Face Landmarker, 5 frames a second ──► eye contact + look-away m
 ## Limitations
 
 - **Hardware.** The AI interviewer needs WebGPU: recent Chrome or Edge on a laptop or desktop with a reasonable graphics chip. Without it, the app says so and still gives the transcript, delivery and eye-contact feedback.
-- **AI quality.** Small language models are far weaker than ChatGPT-class models. Treat the interviewer's notes as a second opinion.
+- **AI quality.** Small language models are far weaker than ChatGPT-class models. Treat the interviewer's notes, rewrites and job-mode questions as a second opinion.
 - **Filler counts.** Whisper tends to tidy up "um" and "uh", so the filler count is a minimum.
 - **Eye contact** is an estimate from head angle and iris position, not real eye tracking. Glasses, low light or a camera far off to one side reduce accuracy.
 - **Language.** English only.
@@ -110,6 +117,7 @@ The browser tests use Chrome's fake camera and microphone. They run on a build (
 - recording and decoding
 - pause timing
 - the follow-up question
+- rewrites, the stronger answer and job mode
 - the interviewer's notes
 - eye-contact markers
 - saved progress

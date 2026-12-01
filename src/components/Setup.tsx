@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { POSTING_MAX_CHARS, POSTING_MIN_CHARS, RESUME_MAX_CHARS } from "../lib/coach";
 import { checkGpu, COACH_MODELS, type CoachSize, type GpuSupport } from "../lib/coachEngine";
 import { parseCustomQuestions, TRACKS, type TrackId } from "../lib/questions";
 import { Mirror } from "./Mirror";
@@ -8,6 +9,9 @@ export interface SetupChoice {
   track: TrackId;
   count: number;
   custom: string;
+  /** Job mode: the posting, and optionally the candidate's resume. */
+  posting: string;
+  resume: string;
   speak: boolean;
   camera: boolean;
   coach: boolean;
@@ -25,9 +29,10 @@ const COUNTS = [3, 5, 7];
 export function Setup({ initial, onStart }: Props) {
   const [choice, setChoice] = useState(initial);
   const customCount = parseCustomQuestions(choice.custom).length;
-  const canStart = choice.track !== "custom" || customCount > 0;
   const update = (patch: Partial<SetupChoice>) => setChoice((c) => ({ ...c, ...patch }));
   const [gpu, setGpu] = useState<GpuSupport | null>(null);
+  const job = choice.track === "job";
+  const postingLength = choice.posting.trim().length;
 
   useEffect(() => {
     let live = true;
@@ -43,7 +48,10 @@ export function Setup({ initial, onStart }: Props) {
     };
   }, []);
 
-  const coachOn = choice.coach && gpu?.ok === true;
+  // Job mode needs the AI interviewer to write the questions.
+  const coachOn = (choice.coach || job) && gpu?.ok === true;
+  const canStart =
+    choice.track === "custom" ? customCount > 0 : job ? coachOn && postingLength >= POSTING_MIN_CHARS : true;
 
   return (
     <section className="setup">
@@ -66,27 +74,69 @@ export function Setup({ initial, onStart }: Props) {
         className="setup-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canStart) onStart(choice);
+          if (canStart) onStart({ ...choice, coach: coachOn });
         }}
       >
         <fieldset>
           <legend>What do you want to practise?</legend>
           <div className="tracks">
-            {TRACKS.map((track) => (
-              <label key={track.id} className={`track${choice.track === track.id ? " is-selected" : ""}`}>
-                <input
-                  type="radio"
-                  name="track"
-                  value={track.id}
-                  checked={choice.track === track.id}
-                  onChange={() => update({ track: track.id })}
-                />
-                <span className="track-name">{track.name}</span>
-                <span className="track-description">{track.description}</span>
-              </label>
-            ))}
+            {TRACKS.map((track) => {
+              const unavailable = track.id === "job" && gpu !== null && !gpu.ok;
+              return (
+                <label
+                  key={track.id}
+                  className={`track${choice.track === track.id ? " is-selected" : ""}${track.id === "job" ? " track-job" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="track"
+                    value={track.id}
+                    checked={choice.track === track.id}
+                    disabled={unavailable}
+                    onChange={() => update({ track: track.id })}
+                  />
+                  <span className="track-name">{track.name}</span>
+                  <span className="track-description">
+                    {unavailable ? "Needs the AI interviewer, which this device can't run." : track.description}
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </fieldset>
+
+        {job && (
+          <>
+            <label className="field">
+              <span className="field-label">The job posting</span>
+              <textarea
+                rows={8}
+                maxLength={POSTING_MAX_CHARS * 2}
+                value={choice.posting}
+                onChange={(e) => update({ posting: e.target.value })}
+                placeholder="Paste the whole posting: title, company, responsibilities and requirements."
+              />
+              <span className="field-help">
+                {postingLength < POSTING_MIN_CHARS
+                  ? "Paste the full posting so the interviewer knows what the role needs."
+                  : postingLength > POSTING_MAX_CHARS
+                    ? `Long posting: the first ${POSTING_MAX_CHARS.toLocaleString()} characters are used.`
+                    : "The AI interviewer will pick the key requirements and write questions for them."}
+              </span>
+            </label>
+            <label className="field">
+              <span className="field-label">Your resume (optional)</span>
+              <textarea
+                rows={5}
+                maxLength={RESUME_MAX_CHARS * 2}
+                value={choice.resume}
+                onChange={(e) => update({ resume: e.target.value })}
+                placeholder="Paste your resume as text and the questions will ask about your real projects and jobs."
+              />
+              <span className="field-help">Stays in this browser, like everything else.</span>
+            </label>
+          </>
+        )}
 
         {choice.track === "custom" ? (
           <label className="field">
@@ -149,7 +199,7 @@ export function Setup({ initial, onStart }: Props) {
             <input
               type="checkbox"
               checked={coachOn}
-              disabled={gpu?.ok !== true}
+              disabled={gpu?.ok !== true || job}
               onChange={(e) => update({ coach: e.target.checked })}
             />
             Review what I said and ask follow-up questions

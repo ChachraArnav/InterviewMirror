@@ -1,10 +1,16 @@
 import {
+  buildJobMessages,
   buildMessages,
+  earlyFollowUp,
+  jobSchema,
   parseFeedback,
+  parseJobPlan,
   responseSchema,
-  RUBRICS,
+  rubricFor,
   type CoachFeedback,
   type CoachInput,
+  type JobInput,
+  type JobPlan,
 } from "./coach";
 import { Observable, type ModelStatus } from "./transcriber";
 
@@ -46,7 +52,10 @@ export async function checkGpu(): Promise<GpuSupport> {
 
 export interface Coach {
   load(size: CoachSize): void;
-  review(input: CoachInput): Promise<CoachFeedback>;
+  /** Review one answer. onFollowUp fires as soon as the follow-up question is written. */
+  review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback>;
+  /** Job mode: read a job posting and write the interview questions. */
+  planJob(input: JobInput): Promise<JobPlan>;
   subscribe(listener: (status: ModelStatus) => void): () => void;
   status(): ModelStatus;
 }
@@ -54,7 +63,7 @@ export interface Coach {
 interface Engine {
   chat: {
     completions: {
-      create(request: Record<string, unknown>): Promise<{ choices: { message: { content: string | null } }[] }>;
+      create(request: Record<string, unknown>): Promise<unknown>;
     };
   };
 }
@@ -86,21 +95,51 @@ class WebLLMCoach extends Observable implements Coach {
     });
   }
 
-  review(input: CoachInput): Promise<CoachFeedback> {
+  private run<T>(task: (engine: Engine) => Promise<T>): Promise<T> {
     if (!this.engine) return Promise.reject(new Error("The AI interviewer is off."));
     const engine = this.engine;
-    // One request at a time: the model can't run two answers at once.
-    const run = this.queue.then(async () => {
-      const reply = await (await engine).chat.completions.create({
-        messages: buildMessages(input),
-        temperature: 0.3,
-        max_tokens: 500,
-        response_format: { type: "json_object", schema: JSON.stringify(responseSchema(input.track)) },
-      });
-      return parseFeedback(reply.choices[0]?.message.content ?? "", input);
-    });
+    // One request at a time: the model can't run two jobs at once.
+    const run = this.queue.then(async () => task(await engine));
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback> {
+    return this.run(async (engine) => {
+      // Streamed, so the follow-up (written first) can be asked while the rest is still coming.
+      const stream = (await engine.chat.completions.create({
+        messages: buildMessages(input),
+        temperature: 0.4,
+        max_tokens: 900,
+        stream: true,
+        response_format: { type: "json_object", schema: JSON.stringify(responseSchema(input)) },
+      })) as AsyncIterable<{ choices: { delta?: { content?: string | null } }[] }>;
+      let text = "";
+      let asked = false;
+      for await (const chunk of stream) {
+        text += chunk.choices[0]?.delta?.content ?? "";
+        if (!asked && onFollowUp) {
+          const question = earlyFollowUp(text);
+          if (question) {
+            asked = true;
+            onFollowUp(question);
+          }
+        }
+      }
+      return parseFeedback(text, input);
+    });
+  }
+
+  planJob(input: JobInput): Promise<JobPlan> {
+    return this.run(async (engine) => {
+      const reply = (await engine.chat.completions.create({
+        messages: buildJobMessages(input),
+        temperature: 0.5,
+        max_tokens: 700,
+        response_format: { type: "json_object", schema: JSON.stringify(jobSchema()) },
+      })) as { choices: { message: { content: string | null } }[] };
+      return parseJobPlan(reply.choices[0]?.message.content ?? "", input.count);
+    });
   }
 }
 
@@ -110,7 +149,9 @@ class MockCoach extends Observable implements Coach {
     if (this.current.state === "idle") this.set({ state: "ready" });
   }
 
-  async review(input: CoachInput): Promise<CoachFeedback> {
+  async review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback> {
+    await new Promise((r) => setTimeout(r, 100));
+    onFollowUp?.("How did you decide how to split the work between teammates?");
     await new Promise((r) => setTimeout(r, 300));
     // Quotes come from the mock transcript; the second rubric part is "missing".
     const quotes = [
@@ -118,17 +159,38 @@ class MockCoach extends Observable implements Coach {
       "",
       "I split the work into smaller tasks",
       "we shipped on time and got an A",
+      "I split the work into smaller tasks",
     ];
     const parts = Object.fromEntries(
-      RUBRICS[input.track].map((p, i) => [p.key, { present: quotes[i] !== "", quote: quotes[i] }]),
+      rubricFor(input).map((p, i) => [p.key, { present: quotes[i] !== "", quote: quotes[i] ?? "" }]),
     );
     const reply = JSON.stringify({
       ...parts,
       strength: "You gave a concrete project and a clear outcome.",
       improvements: ["Say what your own responsibility was before describing the actions."],
+      rewrites: [
+        { said: "I think the result was good", better: "The result: we shipped on time and got an A." },
+        { said: "words that were never said", better: "This rewrite should be dropped." },
+      ],
+      model_answer:
+        "In my second year I led a team project to build [what the project was]. My job was to [your responsibility]. I split the work into smaller tasks, gave each teammate a clear owner, and checked in twice a week. We shipped on time and got an A, and I learned to plan around the riskiest part first.",
       follow_up: "How did you decide how to split the work between teammates",
     });
     return parseFeedback(reply, input);
+  }
+
+  async planJob(input: JobInput): Promise<JobPlan> {
+    await new Promise((r) => setTimeout(r, 300));
+    const reply = JSON.stringify({
+      role: "Junior Data Analyst at Northwind",
+      questions: [
+        { question: "Why do you want to work as a data analyst at Northwind?", type: "general", requirement: "Interest in the role" },
+        { question: "Tell me about a time you used SQL to answer a question", type: "behavioural", requirement: "SQL" },
+        { question: "How would you explain a dashboard to a non-technical manager?", type: "technical", requirement: "Communicating insights" },
+        { question: "Tell me about a time you used SQL to answer a question?", type: "behavioural", requirement: "SQL" },
+      ],
+    });
+    return parseJobPlan(reply, input.count);
   }
 }
 
