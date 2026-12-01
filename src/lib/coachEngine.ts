@@ -106,9 +106,9 @@ class WebLLMCoach extends Observable implements Coach {
     });
   }
 
-  // WebLLM's JSON grammar can fail on some setups ("GrammarMatcher" errors). When
-  // it does, retry without it for the rest of the session; the prompt spells out
-  // the JSON shape and the parser pulls the object out of plain text.
+  // WebLLM's JSON grammar can fail on some setups. When it does, retry without it
+  // for the rest of the session; the prompt spells out the JSON shape and the
+  // parser pulls the object out of plain text.
   private grammar = true;
 
   private async withGrammar<T>(task: (grammar: boolean) => Promise<T>): Promise<T> {
@@ -116,8 +116,9 @@ class WebLLMCoach extends Observable implements Coach {
     try {
       return await task(true);
     } catch (error) {
-      if (!/grammar/i.test(error instanceof Error ? `${error.name} ${error.message}` : String(error))) throw error;
-      console.warn("JSON grammar failed; continuing without it.", error);
+      // Any failure on the grammar path ("GrammarMatcher", "already been disposed", …):
+      // retry once without it, and leave it off for the rest of the session.
+      console.warn("Constrained JSON failed; retrying without it.", error);
       this.grammar = false;
       return task(false);
     }
