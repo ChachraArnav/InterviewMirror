@@ -57,6 +57,8 @@ describe("better wording", () => {
     expect(system.content).toMatch(/Add a number to the result/);
     expect(system.content).toContain(input.role);
     expect(user.content).toContain("Job requirement this question tests: SQL");
+    // Spelled out for when the model has to run without a JSON grammar.
+    expect(system.content).toContain('"role_fit":{"present":true,"quote":"..."}');
   });
 
   it("puts the follow-up first so it can be read while the rest streams in", () => {

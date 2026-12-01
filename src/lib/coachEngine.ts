@@ -39,8 +39,16 @@ interface GpuAdapterLike {
 
 /** The AI interviewer needs WebGPU (recent Chrome or Edge on a laptop or desktop). */
 export async function checkGpu(): Promise<GpuSupport> {
-  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<GpuAdapterLike | null> } }).gpu;
-  if (!gpu) return { ok: false, reason: "This browser doesn't support WebGPU. Try a recent Chrome or Edge." };
+  const gpu = (
+    navigator as Navigator & {
+      gpu?: { requestAdapter(): Promise<GpuAdapterLike | null> };
+    }
+  ).gpu;
+  if (!gpu)
+    return {
+      ok: false,
+      reason: "This browser doesn't support WebGPU. Try a recent Chrome or Edge.",
+    };
   try {
     const adapter = await gpu.requestAdapter();
     if (!adapter) return { ok: false, reason: "No compatible graphics chip was found." };
@@ -91,8 +99,28 @@ class WebLLMCoach extends Observable implements Coach {
     })();
     this.engine.catch((error: unknown) => {
       this.engine = null;
-      this.set({ state: "error", message: error instanceof Error ? error.message : String(error) });
+      this.set({
+        state: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
     });
+  }
+
+  // WebLLM's JSON grammar can fail on some setups ("GrammarMatcher" errors). When
+  // it does, retry without it for the rest of the session; the prompt spells out
+  // the JSON shape and the parser pulls the object out of plain text.
+  private grammar = true;
+
+  private async withGrammar<T>(task: (grammar: boolean) => Promise<T>): Promise<T> {
+    if (!this.grammar) return task(false);
+    try {
+      return await task(true);
+    } catch (error) {
+      if (!/grammar/i.test(error instanceof Error ? `${error.name} ${error.message}` : String(error))) throw error;
+      console.warn("JSON grammar failed; continuing without it.", error);
+      this.grammar = false;
+      return task(false);
+    }
   }
 
   private run<T>(task: (engine: Engine) => Promise<T>): Promise<T> {
@@ -105,41 +133,61 @@ class WebLLMCoach extends Observable implements Coach {
   }
 
   review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback> {
-    return this.run(async (engine) => {
-      // Streamed, so the follow-up (written first) can be asked while the rest is still coming.
-      const stream = (await engine.chat.completions.create({
-        messages: buildMessages(input),
-        temperature: 0.4,
-        max_tokens: 900,
-        stream: true,
-        response_format: { type: "json_object", schema: JSON.stringify(responseSchema(input)) },
-      })) as AsyncIterable<{ choices: { delta?: { content?: string | null } }[] }>;
-      let text = "";
-      let asked = false;
-      for await (const chunk of stream) {
-        text += chunk.choices[0]?.delta?.content ?? "";
-        if (!asked && onFollowUp) {
-          const question = earlyFollowUp(text);
-          if (question) {
-            asked = true;
-            onFollowUp(question);
+    return this.run((engine) =>
+      this.withGrammar(async (grammar) => {
+        // Streamed, so the follow-up (written first) can be asked while the rest is still coming.
+        const stream = (await engine.chat.completions.create({
+          messages: buildMessages(input),
+          temperature: 0.4,
+          max_tokens: 900,
+          stream: true,
+          ...(grammar
+            ? {
+                response_format: {
+                  type: "json_object",
+                  schema: JSON.stringify(responseSchema(input)),
+                },
+              }
+            : {}),
+        })) as AsyncIterable<{
+          choices: { delta?: { content?: string | null } }[];
+        }>;
+        let text = "";
+        let asked = false;
+        for await (const chunk of stream) {
+          text += chunk.choices[0]?.delta?.content ?? "";
+          if (!asked && onFollowUp) {
+            const question = earlyFollowUp(text);
+            if (question) {
+              asked = true;
+              onFollowUp(question);
+            }
           }
         }
-      }
-      return parseFeedback(text, input);
-    });
+        return parseFeedback(text, input);
+      }),
+    );
   }
 
   planJob(input: JobInput): Promise<JobPlan> {
-    return this.run(async (engine) => {
-      const reply = (await engine.chat.completions.create({
-        messages: buildJobMessages(input),
-        temperature: 0.5,
-        max_tokens: 700,
-        response_format: { type: "json_object", schema: JSON.stringify(jobSchema()) },
-      })) as { choices: { message: { content: string | null } }[] };
-      return parseJobPlan(reply.choices[0]?.message.content ?? "", input.count);
-    });
+    return this.run((engine) =>
+      this.withGrammar(async (grammar) => {
+        const reply = (await engine.chat.completions.create({
+          messages: buildJobMessages(input),
+          temperature: 0.5,
+          max_tokens: 700,
+          ...(grammar
+            ? {
+                response_format: {
+                  type: "json_object",
+                  schema: JSON.stringify(jobSchema()),
+                },
+              }
+            : {}),
+        })) as { choices: { message: { content: string | null } }[] };
+        return parseJobPlan(reply.choices[0]?.message.content ?? "", input.count);
+      }),
+    );
   }
 }
 
@@ -169,8 +217,14 @@ class MockCoach extends Observable implements Coach {
       strength: "You gave a concrete project and a clear outcome.",
       improvements: ["Say what your own responsibility was before describing the actions."],
       rewrites: [
-        { said: "I think the result was good", better: "The result: we shipped on time and got an A." },
-        { said: "words that were never said", better: "This rewrite should be dropped." },
+        {
+          said: "I think the result was good",
+          better: "The result: we shipped on time and got an A.",
+        },
+        {
+          said: "words that were never said",
+          better: "This rewrite should be dropped.",
+        },
       ],
       model_answer:
         "In my second year I led a team project to build [what the project was]. My job was to [your responsibility]. I split the work into smaller tasks, gave each teammate a clear owner, and checked in twice a week. We shipped on time and got an A, and I learned to plan around the riskiest part first.",
@@ -184,10 +238,26 @@ class MockCoach extends Observable implements Coach {
     const reply = JSON.stringify({
       role: "Junior Data Analyst at Northwind",
       questions: [
-        { question: "Why do you want to work as a data analyst at Northwind?", type: "general", requirement: "Interest in the role" },
-        { question: "Tell me about a time you used SQL to answer a question", type: "behavioural", requirement: "SQL" },
-        { question: "How would you explain a dashboard to a non-technical manager?", type: "technical", requirement: "Communicating insights" },
-        { question: "Tell me about a time you used SQL to answer a question?", type: "behavioural", requirement: "SQL" },
+        {
+          question: "Why do you want to work as a data analyst at Northwind?",
+          type: "general",
+          requirement: "Interest in the role",
+        },
+        {
+          question: "Tell me about a time you used SQL to answer a question",
+          type: "behavioural",
+          requirement: "SQL",
+        },
+        {
+          question: "How would you explain a dashboard to a non-technical manager?",
+          type: "technical",
+          requirement: "Communicating insights",
+        },
+        {
+          question: "Tell me about a time you used SQL to answer a question?",
+          type: "behavioural",
+          requirement: "SQL",
+        },
       ],
     });
     return parseJobPlan(reply, input.count);

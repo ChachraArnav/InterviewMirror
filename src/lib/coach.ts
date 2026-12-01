@@ -20,25 +20,77 @@ export interface RubricPart {
 
 export const RUBRICS: Record<Exclude<TrackId, "job">, RubricPart[]> = {
   behavioural: [
-    { key: "situation", label: "Situation", meaning: "the context: where, when, what was going on" },
-    { key: "task", label: "Task", meaning: "the speaker's own goal or responsibility" },
-    { key: "action", label: "Action", meaning: "specific steps the speaker personally took" },
-    { key: "result", label: "Result", meaning: "the outcome, ideally measurable, or what they learned" },
+    {
+      key: "situation",
+      label: "Situation",
+      meaning: "the context: where, when, what was going on",
+    },
+    {
+      key: "task",
+      label: "Task",
+      meaning: "the speaker's own goal or responsibility",
+    },
+    {
+      key: "action",
+      label: "Action",
+      meaning: "specific steps the speaker personally took",
+    },
+    {
+      key: "result",
+      label: "Result",
+      meaning: "the outcome, ideally measurable, or what they learned",
+    },
   ],
   technical: [
-    { key: "definition", label: "Definition", meaning: "a clear, correct explanation of the concept" },
-    { key: "example", label: "Example", meaning: "a concrete example or use case" },
-    { key: "tradeoff", label: "Trade-off", meaning: "a limitation, comparison or when not to use it" },
+    {
+      key: "definition",
+      label: "Definition",
+      meaning: "a clear, correct explanation of the concept",
+    },
+    {
+      key: "example",
+      label: "Example",
+      meaning: "a concrete example or use case",
+    },
+    {
+      key: "tradeoff",
+      label: "Trade-off",
+      meaning: "a limitation, comparison or when not to use it",
+    },
   ],
   general: [
-    { key: "focus", label: "Direct answer", meaning: "an answer to the actual question near the start" },
-    { key: "evidence", label: "Evidence", meaning: "a specific experience, project or skill backing it up" },
-    { key: "fit", label: "Link to the role", meaning: "a connection to the job or company" },
+    {
+      key: "focus",
+      label: "Direct answer",
+      meaning: "an answer to the actual question near the start",
+    },
+    {
+      key: "evidence",
+      label: "Evidence",
+      meaning: "a specific experience, project or skill backing it up",
+    },
+    {
+      key: "fit",
+      label: "Link to the role",
+      meaning: "a connection to the job or company",
+    },
   ],
   custom: [
-    { key: "focus", label: "Direct answer", meaning: "an answer to the actual question near the start" },
-    { key: "evidence", label: "Evidence", meaning: "a specific example or detail backing it up" },
-    { key: "close", label: "Clear finish", meaning: "a concluding point or outcome" },
+    {
+      key: "focus",
+      label: "Direct answer",
+      meaning: "an answer to the actual question near the start",
+    },
+    {
+      key: "evidence",
+      label: "Evidence",
+      meaning: "a specific example or detail backing it up",
+    },
+    {
+      key: "close",
+      label: "Clear finish",
+      meaning: "a concluding point or outcome",
+    },
   ],
 };
 
@@ -105,7 +157,10 @@ export function responseSchema(input: Pick<CoachInput, "track" | "kind" | "requi
           p.key,
           {
             type: "object",
-            properties: { present: { type: "boolean" }, quote: { type: "string" } },
+            properties: {
+              present: { type: "boolean" },
+              quote: { type: "string" },
+            },
             required: ["present", "quote"],
           },
         ]),
@@ -124,6 +179,19 @@ export function responseSchema(input: Pick<CoachInput, "track" | "kind" | "requi
     },
     required: ["follow_up", ...parts.map((p) => p.key), "strength", "improvements", "rewrites", "model_answer"],
   };
+}
+
+/** The reply's shape spelled out, for when the model runs without a JSON grammar. */
+function feedbackShape(parts: RubricPart[]): string {
+  const skeleton = {
+    follow_up: "...",
+    ...Object.fromEntries(parts.map((p) => [p.key, { present: true, quote: "..." }])),
+    strength: "...",
+    improvements: ["..."],
+    rewrites: [{ said: "...", better: "..." }],
+    model_answer: "...",
+  };
+  return JSON.stringify(skeleton);
 }
 
 export function buildMessages(input: CoachInput) {
@@ -156,7 +224,7 @@ export function buildMessages(input: CoachInput) {
     previous && previous.length
       ? `Earlier advice in this session (don't repeat it, find something new):\n${previous.map((p) => `- ${p}`).join("\n")}`
       : "",
-    "Reply with JSON only.",
+    `Reply with one JSON object only, shaped like this: ${feedbackShape(parts)}`,
   ]
     .filter((line, i, all) => line !== "" || (all[i - 1] ?? "") !== "")
     .join("\n");
@@ -207,10 +275,17 @@ export function parseFeedback(raw: string, input: CoachInput): CoachFeedback {
   const data = parseJson(raw, "feedback");
 
   const checks = rubricFor(input).map((part) => {
-    const item = (data[part.key] ?? {}) as { present?: unknown; quote?: unknown };
+    const item = (data[part.key] ?? {}) as {
+      present?: unknown;
+      quote?: unknown;
+    };
     const quote = typeof item.quote === "string" ? unquote(item.quote) : "";
     const verified = quote !== "" && quoteInTranscript(quote, input.transcript);
-    return { ...part, present: item.present === true && verified, quote: verified ? quote : null };
+    return {
+      ...part,
+      present: item.present === true && verified,
+      quote: verified ? quote : null,
+    };
   });
 
   const improvements = (Array.isArray(data.improvements) ? data.improvements : [])
@@ -327,7 +402,7 @@ export function buildJobMessages({ posting, resume, count }: JobInput) {
     "role: the job title and company, for example 'Junior Data Analyst at Acme'.",
     "requirement: the requirement in 2 to 8 words, using the posting's wording.",
     "question: one question, under 30 words, ending with a question mark.",
-    "Reply with JSON only.",
+    'Reply with one JSON object only, shaped like this: {"role": "...", "questions": [{"question": "...", "type": "behavioural", "requirement": "..."}]}',
   ]
     .filter(Boolean)
     .join("\n");
@@ -349,7 +424,11 @@ export function parseJobPlan(raw: string, count: number): JobPlan {
   const seen = new Set<string>();
   const questions: JobQuestion[] = [];
   for (const item of Array.isArray(data.questions) ? data.questions : []) {
-    const q = (item ?? {}) as { question?: unknown; type?: unknown; requirement?: unknown };
+    const q = (item ?? {}) as {
+      question?: unknown;
+      type?: unknown;
+      requirement?: unknown;
+    };
     let text = sentence(q.question, 220);
     const requirement = sentence(q.requirement, 80);
     if (!text || !requirement) continue;
