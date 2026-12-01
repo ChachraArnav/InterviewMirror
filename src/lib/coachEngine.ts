@@ -78,32 +78,51 @@ interface Engine {
 
 class WebLLMCoach extends Observable implements Coach {
   private engine: Promise<Engine> | null = null;
+  private worker: Worker | null = null;
+  private size: CoachSize = "fast";
   private queue: Promise<unknown> = Promise.resolve();
 
   load(size: CoachSize) {
     if (this.engine) return;
+    this.size = size;
     this.set({ state: "loading", fraction: 0 });
-    this.engine = (async () => {
-      const gpu = await checkGpu();
-      if (!gpu.ok) throw new Error(gpu.reason);
-      const model = gpu.f16 ? COACH_MODELS[size].f16 : COACH_MODELS[size].f32;
-      const { CreateWebWorkerMLCEngine } = await import("@mlc-ai/web-llm");
-      const worker = new Worker(new URL("../workers/coach.worker.ts", import.meta.url), { type: "module" });
-      const engine = await CreateWebWorkerMLCEngine(worker, model, {
-        initProgressCallback: (report) => {
-          if (this.current.state !== "ready") this.set({ state: "loading", fraction: report.progress });
-        },
-      });
-      this.set({ state: "ready" });
-      return engine as unknown as Engine;
-    })();
-    this.engine.catch((error: unknown) => {
-      this.engine = null;
+    this.boot();
+  }
+
+  private boot(): Promise<Engine> {
+    const engine = this.start(this.size);
+    this.engine = engine;
+    engine.catch((error: unknown) => {
+      if (this.engine === engine) this.engine = null;
       this.set({
         state: "error",
         message: error instanceof Error ? error.message : String(error),
       });
     });
+    return engine;
+  }
+
+  private async start(size: CoachSize): Promise<Engine> {
+    const gpu = await checkGpu();
+    if (!gpu.ok) throw new Error(gpu.reason);
+    const model = gpu.f16 ? COACH_MODELS[size].f16 : COACH_MODELS[size].f32;
+    const { CreateWebWorkerMLCEngine } = await import("@mlc-ai/web-llm");
+    this.worker?.terminate();
+    const worker = new Worker(new URL("../workers/coach.worker.ts", import.meta.url), { type: "module" });
+    this.worker = worker;
+    const engine = await CreateWebWorkerMLCEngine(worker, model, {
+      initProgressCallback: (report) => {
+        if (this.current.state !== "ready") this.set({ state: "loading", fraction: report.progress });
+      },
+    });
+    this.set({ state: "ready" });
+    return engine as unknown as Engine;
+  }
+
+  /** After a crash the old engine is dead: start a fresh one (the model loads from the browser cache). */
+  private restart(): Promise<Engine> {
+    this.set({ state: "loading", fraction: 0 });
+    return this.boot();
   }
 
   // WebLLM's JSON grammar can fail on some setups. When it does, retry without it
@@ -111,31 +130,47 @@ class WebLLMCoach extends Observable implements Coach {
   // parser pulls the object out of plain text.
   private grammar = true;
 
-  private async withGrammar<T>(task: (grammar: boolean) => Promise<T>): Promise<T> {
-    if (!this.grammar) return task(false);
+  private async withGrammar<T>(engine: Engine, task: (engine: Engine, grammar: boolean) => Promise<T>): Promise<T> {
     try {
-      return await task(true);
+      return await task(engine, this.grammar);
     } catch (error) {
-      // Any failure on the grammar path ("GrammarMatcher", "already been disposed", …):
-      // retry once without it, and leave it off for the rest of the session.
-      console.warn("Constrained JSON failed; retrying without it.", error);
+      // Grammar failures and GPU resets both leave the engine unusable. Start a
+      // fresh one and retry once without the grammar, which stays off afterwards.
+      console.warn("The AI interviewer crashed; restarting it and retrying.", error);
       this.grammar = false;
-      return task(false);
+      let fresh: Engine;
+      try {
+        fresh = await this.restart();
+      } catch {
+        throw error;
+      }
+      try {
+        return await task(fresh, false);
+      } catch (again) {
+        const message = again instanceof Error ? again.message : String(again);
+        throw new Error(
+          this.size === "better"
+            ? `${message}. Your graphics chip may not have enough memory for "Sharper feedback"; try "Faster".`
+            : message,
+          { cause: again },
+        );
+      }
     }
   }
 
   private run<T>(task: (engine: Engine) => Promise<T>): Promise<T> {
     if (!this.engine) return Promise.reject(new Error("The AI interviewer is off."));
-    const engine = this.engine;
     // One request at a time: the model can't run two jobs at once.
-    const run = this.queue.then(async () => task(await engine));
+    const run = this.queue.then(async () =>
+      task(await (this.engine ?? Promise.reject(new Error("The AI interviewer is off.")))),
+    );
     this.queue = run.catch(() => undefined);
     return run;
   }
 
   review(input: CoachInput, onFollowUp?: (question: string) => void): Promise<CoachFeedback> {
-    return this.run((engine) =>
-      this.withGrammar(async (grammar) => {
+    return this.run((current) =>
+      this.withGrammar(current, async (engine, grammar) => {
         // Streamed, so the follow-up (written first) can be asked while the rest is still coming.
         const stream = (await engine.chat.completions.create({
           messages: buildMessages(input),
@@ -171,8 +206,8 @@ class WebLLMCoach extends Observable implements Coach {
   }
 
   planJob(input: JobInput): Promise<JobPlan> {
-    return this.run((engine) =>
-      this.withGrammar(async (grammar) => {
+    return this.run((current) =>
+      this.withGrammar(current, async (engine, grammar) => {
         const reply = (await engine.chat.completions.create({
           messages: buildJobMessages(input),
           temperature: 0.5,

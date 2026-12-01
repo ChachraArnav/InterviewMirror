@@ -360,8 +360,8 @@ export interface JobPlan {
 }
 
 /** Keep the prompt inside the small models' context window. */
-export const POSTING_MAX_CHARS = 5000;
-export const RESUME_MAX_CHARS = 3000;
+export const POSTING_MAX_CHARS = 3500;
+export const RESUME_MAX_CHARS = 2000;
 export const POSTING_MIN_CHARS = 150;
 
 const KINDS: QuestionKind[] = ["behavioural", "technical", "general"];

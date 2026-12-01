@@ -6,6 +6,8 @@ import {
   earlyFollowUp,
   parseFeedback,
   parseJobPlan,
+  POSTING_MAX_CHARS,
+  RESUME_MAX_CHARS,
   responseSchema,
   ROLE_FIT_KEY,
   rubricFor,
@@ -78,8 +80,8 @@ describe("job mode", () => {
 
   it("trims long postings and resumes to fit the model", () => {
     const [, user] = buildJobMessages({ posting: "x".repeat(9000), resume: "y".repeat(9000), count: 3 });
-    expect(user.content.match(/x/g)!.length).toBe(5000);
-    expect(user.content.match(/y/g)!.length).toBe(3000);
+    expect(user.content.match(/x/g)!.length).toBe(POSTING_MAX_CHARS);
+    expect(user.content.match(/y/g)!.length).toBe(RESUME_MAX_CHARS);
     const [system] = buildJobMessages({ posting: "p", resume: "", count: 5 });
     expect(system.content).toContain("exactly 5 interview questions");
     expect(system.content).not.toMatch(/resume is included/);
