@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("a full practice interview produces a report and shows up in progress", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Practise the interview out loud");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Rehearse it before the real one");
 
   await page.getByText("My own questions").click();
   await page.getByRole("textbox").fill("Tell me about a team project.\nWhy this company?");

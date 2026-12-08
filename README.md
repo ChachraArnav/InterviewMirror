@@ -31,6 +31,7 @@ Nothing is uploaded and there is no server, so it costs nothing to run.
 | **Delivery** | Filler words (um, uh, "like", "you know"), hedges ("I think", "maybe"), words per minute, length, long pauses, "I" vs "we" |
 | **Eye contact** | Share of the answer spent looking at the camera, with look-aways marked under the replay; click one to watch it |
 | **Mirror** | Your camera preview in a dressing-room-style mirror; the bulbs follow your microphone level so you can see you're being heard |
+| **Look** | Backstage at night: an oxblood room, warm bulb light and a coral cue colour. The first visit opens with a scroll-driven 3D mirror whose bulbs come on one by one as it shows what the app does (the mirror's contents there are labelled examples). Without WebGL it shows the headline instead. |
 | **Progress** | Sessions saved in your browser, with filler words, pace and eye contact charted over time; download any session as a Markdown report |
 
 ## How it works
@@ -130,6 +131,7 @@ GitHub Actions runs lint, build, unit tests and browser tests on every push.
 src/
   App.tsx                  screens and answer processing
   components/
+    Opening.tsx            the scroll-driven 3D opening (three.js): a dressing-room mirror whose bulbs light up
     Setup.tsx              question set, options, AI interviewer settings
     Interview.tsx          spoken questions, recording, follow-ups, keyboard control
     Mirror.tsx             camera preview with microphone-level bulbs

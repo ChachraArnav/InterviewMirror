@@ -1,21 +1,27 @@
 /*
- * Interview Mirror — a dressing-room mirror: silvered glass, a navy frame and
+ * Interview Mirror — backstage at night: an oxblood room, a dark mirror frame and
  * warm bulbs. The bulbs are the one bold element; everything else stays quiet.
  */
 
 :root {
-  --glass: #e6ecee;
-  --glass-deep: #d3dde1;
-  --surface: #f5f8f9;
-  --ink: #16233a;
-  --ink-soft: #4a5a70;
-  --line: #b9c6cc;
-  --bulb: #f6b93b;
-  --bulb-glow: rgba(246, 185, 59, 0.55);
-  --rec: #c8372d;
-  --good: #2b7353;
-  --watch: #9a6514;
-  --work: #b4352b;
+  /* Backstage at night: an oxblood room, warm bulb light, a coral cue. */
+  --glass: #12070b;
+  --glass-deep: #1d0c11;
+  --surface: #1f0f14;
+  --raised: #2a151b;
+  --frame: #2b1013;
+  --ink: #fbeee6;
+  --ink-soft: #cbb1a8;
+  --line: #43262d;
+  --bulb: #ffd9a8;
+  --bulb-glow: rgba(255, 196, 130, 0.6);
+  --cue: #ff7a59;
+  --cue-ink: #2a0b0c;
+  --rec: #ff5a4e;
+  --good: #8bd8a8;
+  --watch: #ffc46b;
+  --work: #ff8f78;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   --serif: "Instrument Serif", Georgia, serif;
   --sans: "Hanken Grotesk Variable", "Segoe UI", system-ui, sans-serif;
@@ -27,7 +33,7 @@
   --step-3: 2.5rem;
   --step-4: clamp(2.5rem, 5vw, 3.75rem);
 
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 *,
@@ -1293,4 +1299,240 @@ mark.hedge {
   display: grid;
   gap: 16px;
   justify-items: center;
+}
+
+
+/* ------------------------------------------------- backstage theme -- */
+
+body {
+  background: radial-gradient(120% 80% at 70% -10%, #3a1820 0%, var(--glass) 55%) fixed, var(--glass);
+}
+.button.primary {
+  background: var(--cue);
+  border-color: var(--cue);
+  color: var(--cue-ink);
+  font-weight: 700;
+}
+.button.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 30px -10px rgb(255 122 89 / 0.75);
+  transform: translateY(-1px);
+}
+.button {
+  transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.2s;
+}
+.button.quiet {
+  background: transparent;
+  border-color: var(--line);
+}
+.button.quiet:hover:not(:disabled) {
+  border-color: var(--ink-soft);
+}
+.mirror {
+  background: linear-gradient(160deg, #3a171c, var(--frame) 60%);
+  box-shadow: 0 40px 90px -40px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.mirror-glass {
+  background: radial-gradient(90% 90% at 30% 20%, #3a2228 0%, #1c0e12 100%);
+}
+.mirror-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgb(255 255 255 / 0.07) 0%, rgb(255 255 255 / 0.02) 30%, transparent 31%);
+}
+.mirror-empty {
+  color: var(--ink-soft);
+}
+.mirror .bulb,
+.bulb {
+  background: #fff3df;
+}
+.mirror.is-recording {
+  box-shadow: 0 0 0 3px var(--glass), 0 0 0 6px var(--rec), 0 40px 90px -40px rgb(0 0 0 / 0.9);
+}
+.rec-dot {
+  background: rgb(18 7 11 / 0.8);
+  color: var(--ink);
+}
+.brand-mark {
+  border-color: var(--bulb);
+  box-shadow: 0 0 0 2px var(--glass), 0 0 10px 1px var(--bulb-glow);
+}
+.brand {
+  font-family: var(--serif);
+  font-size: 1.35rem;
+}
+.segmented label.is-selected {
+  background: var(--bulb);
+  color: var(--cue-ink);
+}
+.track.is-selected {
+  border-color: var(--bulb);
+  background: linear-gradient(180deg, rgb(255 217 168 / 0.08), transparent), var(--surface);
+}
+.track.is-selected::before {
+  border-color: var(--bulb);
+}
+textarea {
+  background: var(--raised);
+  border-color: var(--line);
+}
+.toggle input,
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--cue);
+}
+mark.filler {
+  color: var(--cue-ink);
+}
+.answer-media video {
+  background: #000;
+  border-color: var(--frame);
+}
+.trend path,
+.trend circle {
+  stroke: var(--bulb);
+}
+.pill {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.metric,
+.summary .metric {
+  background: var(--surface);
+}
+:focus-visible {
+  outline-color: var(--bulb);
+}
+.display {
+  letter-spacing: -0.015em;
+}
+
+/* ---------------------------------------------------------- opening -- */
+
+.with-opening .topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  width: 100%;
+  padding-inline: max(5vw, 16px);
+  background: linear-gradient(rgb(18 7 11 / 0.9), rgb(18 7 11 / 0));
+}
+.opening {
+  position: relative;
+  --pad: max(5vw, 16px);
+}
+.opening-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+.opening-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.opening-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(18 7 11 / 0.85) 0%, rgb(18 7 11 / 0.5) 32%, rgb(18 7 11 / 0) 58%), linear-gradient(0deg, rgb(18 7 11 / 0.7), rgb(18 7 11 / 0) 40%);
+}
+.opening-caps {
+  position: absolute;
+  z-index: 1;
+  left: var(--pad);
+  bottom: max(9vh, 40px);
+  width: min(640px, calc(100% - 2 * var(--pad)));
+  height: 0;
+}
+.opening-cap {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 0.7s var(--ease), transform 0.9s var(--ease);
+  pointer-events: none;
+}
+.opening-cap.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.opening h1,
+.opening h2 {
+  margin: 0;
+  font: 400 clamp(3rem, 1.6rem + 5vw, 6.4rem) / 0.92 var(--serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.opening h2 {
+  font-size: clamp(2.6rem, 1.4rem + 4vw, 5rem);
+}
+.opening em {
+  font-style: italic;
+  color: var(--bulb);
+}
+.opening p {
+  margin: 18px 0 0;
+  color: var(--ink-soft);
+  font-size: clamp(16px, 0.9rem + 0.3vw, 19px);
+  max-width: 44ch;
+}
+.opening-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 26px;
+}
+.opening-row .button {
+  text-decoration: none;
+  min-height: 48px;
+  padding-inline: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+.opening-hint {
+  color: #a88f88;
+  font-size: 14px;
+}
+.opening-rail {
+  position: absolute;
+  z-index: 1;
+  right: 22px;
+  top: 50%;
+  width: 3px;
+  height: 160px;
+  margin-top: -80px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.1);
+  overflow: hidden;
+}
+.opening-rail span {
+  display: block;
+  height: 100%;
+  background: var(--bulb);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+.opening.flat {
+  padding: 140px var(--pad) 40px;
+}
+.with-opening #setup {
+  scroll-margin-top: 0;
+  padding-top: 110px;
+}
+@media (max-width: 700px) {
+  .opening-rail {
+    display: none;
+  }
 }

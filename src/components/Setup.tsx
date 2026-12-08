@@ -54,16 +54,12 @@ export function Setup({ initial, onStart }: Props) {
     choice.track === "custom" ? customCount > 0 : job ? coachOn && postingLength >= POSTING_MIN_CHARS : true;
 
   return (
-    <section className="setup">
+    <section className="setup" id="setup">
       <div className="setup-intro">
-        <h1 className="display">
-          Practise the interview out loud, then read back what you actually said.
-        </h1>
+        <h2 className="display">Set up your practice.</h2>
         <p className="lede">
-          Interview Mirror asks you real interview questions and listens to your answers. An AI
-          interviewer checks how your answer is structured and asks you a follow-up, like the real
-          thing. You also get a transcript with every “um” and “like” marked, your pace and your
-          pauses. It all runs in this browser: your voice and video are never uploaded.
+          Pick the kind of interview, how many questions, and whether the AI interviewer should
+          review your answers and ask follow-ups. Your voice and video stay in this browser.
         </p>
         <div className="setup-mirror">
           <Mirror stream={null} placeholder={<span>Your camera appears here once you start.</span>} />

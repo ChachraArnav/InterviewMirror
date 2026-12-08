@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { History } from "./components/History";
 import { Interview, type AnswerJob, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
+import { Opening } from "./components/Opening";
 import { Setup, type SetupChoice } from "./components/Setup";
 import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
 import { SAMPLE_RATE } from "./lib/audio";
@@ -49,6 +50,8 @@ function download(session: SavedSession) {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("setup");
+  // The 3D opening plays on the first visit only; coming back to set up again goes straight to the form.
+  const [intro, setIntro] = useState(true);
   const [choice, setChoice] = useState<SetupChoice>(DEFAULT_CHOICE);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -75,6 +78,7 @@ export default function App() {
   useEffect(() => releaseRecordings, []);
 
   const start = (next: SetupChoice) => {
+    setIntro(false);
     releaseRecordings();
     setChoice(next);
     setAnswers([]);
@@ -216,7 +220,7 @@ export default function App() {
   }, [answers]);
 
   return (
-    <div className="app">
+    <div className={`app${screen === "setup" && intro ? " with-opening" : ""}`}>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => setScreen("setup")} disabled={screen === "interview"}>
           <span className="brand-mark" aria-hidden="true" />
@@ -232,6 +236,47 @@ export default function App() {
           )}
         </nav>
       </header>
+
+      {screen === "setup" && intro && (
+        <Opening
+          captions={[
+            <>
+              <h1>
+                Rehearse it <em>before</em> the real one.
+              </h1>
+              <p>Answer real interview questions out loud. An AI interviewer listens, asks a follow-up, and shows you what you actually said.</p>
+              <div className="opening-row">
+                <a className="button primary" href="#setup">
+                  Start practising
+                </a>
+                <span className="opening-hint">Scroll to see how it works</span>
+              </div>
+            </>,
+            <>
+              <h2>It listens.</h2>
+              <p>Your answer becomes text right in the browser, with every “um”, “like” and “you know” marked.</p>
+            </>,
+            <>
+              <h2>It pushes back.</h2>
+              <p>A local AI model scores the answer against a rubric and asks the follow-up a real interviewer would.</p>
+            </>,
+            <>
+              <h2>It watches the room.</h2>
+              <p>Pace, pauses and eye contact, measured on your device. Recordings never leave it.</p>
+            </>,
+            <>
+              <h2>
+                Lights up. <em>You’re on.</em>
+              </h2>
+              <div className="opening-row">
+                <a className="button primary" href="#setup">
+                  Start practising
+                </a>
+              </div>
+            </>,
+          ]}
+        />
+      )}
 
       <main>
         {screen === "setup" && (

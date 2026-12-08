@@ -18,8 +18,10 @@
     "@huggingface/transformers": "^4.3.2",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@mlc-ai/web-llm": "0.2.79",
+    "@types/three": "0.160.0",
     "react": "19.2",
-    "react-dom": "19.2"
+    "react-dom": "19.2",
+    "three": "0.160.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
