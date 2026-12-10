@@ -4,6 +4,7 @@ import { History } from "./components/History";
 import { Interview, type AnswerJob, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
 import { Opening } from "./components/Opening";
+import { useSmoothScroll } from "./lib/smoothScroll";
 import { Setup, type SetupChoice } from "./components/Setup";
 import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
 import { SAMPLE_RATE } from "./lib/audio";
@@ -52,6 +53,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("setup");
   // The 3D opening plays on the first visit only; coming back to set up again goes straight to the form.
   const [intro, setIntro] = useState(true);
+  useSmoothScroll(screen === "setup" && intro);
   const [choice, setChoice] = useState<SetupChoice>(DEFAULT_CHOICE);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answer[]>([]);
