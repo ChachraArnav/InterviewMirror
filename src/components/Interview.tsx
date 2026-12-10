@@ -305,9 +305,16 @@ export function Interview({
 
       <div className="interview-side">
         <div className="progress-line">
-          <span>
-            {question.followUpOf ? "Follow-up to question " : "Question "}
-            {mainNumber} of {mainCount}
+          <span className="cue-progress">
+            <span className="cue-bulbs" aria-hidden="true">
+              {Array.from({ length: mainCount }, (_, i) => (
+                <i key={i} className={i < mainNumber ? "lit" : ""} />
+              ))}
+            </span>
+            <span>
+              {question.followUpOf ? "Follow-up to question " : "Question "}
+              {mainNumber} of {mainCount}
+            </span>
           </span>
           <button type="button" className="link" onClick={onQuit}>
             End interview

@@ -224,7 +224,11 @@ export function Report({ track, answers, summary, model, coach, saved, job, onAg
       <header className="report-header">
         <div>
           <h1 className="display small">
-            {job ? `Your interview for ${job.role}` : `Your ${track.name.toLowerCase()} practice`}
+            {job
+              ? `Your interview for ${job.role}`
+              : track.id === "custom"
+                ? "Your practice with your own questions"
+                : `Your ${track.name.toLowerCase()} practice`}
           </h1>
           <p className="lede">
             {processing
