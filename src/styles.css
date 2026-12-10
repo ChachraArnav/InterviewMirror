@@ -1457,15 +1457,7 @@ mark.filler {
   left: 0;
   bottom: 0;
   width: 100%;
-  opacity: 0;
-  transform: translateY(26px);
-  transition: opacity 0.7s var(--ease), transform 0.9s var(--ease);
-  pointer-events: none;
-}
-.opening-cap.on {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
+  will-change: opacity, transform;
 }
 .opening h1,
 .opening h2 {
@@ -1694,16 +1686,4 @@ mark.filler {
 .metrics .metric {
   padding: 12px 14px;
 }
-html:has(.opening) {
-  scroll-snap-type: y proximity;
-}
-.opening-snap {
-  position: absolute;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  scroll-snap-align: start;
-}
-#setup {
-  scroll-snap-align: start;
-}
+

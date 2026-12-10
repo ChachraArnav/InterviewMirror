@@ -160,7 +160,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
   const wrap = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const rail = useRef<HTMLSpanElement>(null);
-  const [cap, setCap] = useState(0);
+  const capEls = useRef<(HTMLDivElement | null)[]>([]);
   const [failed, setFailed] = useState(false);
   const S = captions.length - 1;
 
@@ -295,8 +295,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       let smooth = 0,
         narrow = false,
         fit = 1,
-        lastT = 0,
-        last = -1;
+        lastT = 0;
       const resize = () => {
         const w = cv.clientWidth,
           h = cv.clientHeight;
@@ -318,13 +317,11 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         const rect = el.getBoundingClientRect();
         if (rect.bottom <= 0 || rect.top >= innerHeight) return;
         const span = rect.height - innerHeight;
-        const raw = span > 0 ? clamp(-rect.top / span) : 0;
-        // Scroll picks the stage; the move between stages plays at its own steady pace.
-        const target = Math.round(raw * S) / S;
+        const target = span > 0 ? clamp(-rect.top / span) : 0;
+        // The scene follows the scroll continuously, with a little easing so the wheel's steps don't show.
         const dt = Math.min(0.05, (now - (lastT || now)) / 1000);
         lastT = now;
-        smooth = reduce ? target : smooth + (target - smooth) * (1 - Math.exp(-dt * 2.4));
-        if (Math.abs(target - smooth) < 0.0005) smooth = target;
+        smooth = reduce ? target : smooth + (target - smooth) * (1 - Math.exp(-dt * 5));
         const s = smooth * S,
           seg = Math.min(S - 1, Math.floor(s)),
           local = s - seg,
@@ -336,13 +333,13 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
           (b.material as InstanceType<typeof THREE.MeshStandardMaterial>).emissiveIntensity = on * 1.9 * flick;
         });
         key.intensity = 0.4 + smooth * 2.2;
-        const k = ease(clamp((local - 0.25) / 0.5));
+        const k = ease(clamp((local - 0.15) / 0.7));
         const mix = seg * 100 + Math.round(k * 30);
         if (mix !== shown) {
           paint(seg, seg + 1, k);
           shown = mix;
         }
-        const ck = ease(clamp(local * 1.1)),
+        const ck = ease(local),
           C0 = CAM[seg],
           C1 = CAM[seg + 1];
         const off = narrow ? 0 : -1.05;
@@ -355,11 +352,18 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         camera.position.sub(look).multiplyScalar(fit).add(look);
         camera.lookAt(look);
         composer.render();
-        const ci = Math.min(S, Math.round(smooth * S));
-        if (ci !== last) {
-          last = ci;
-          setCap(ci);
-        }
+        const pos = smooth * S;
+        capEls.current.forEach((c, i) => {
+          if (!c) return;
+          const d = pos - i;
+          const o = clamp(1 - Math.abs(d) * 2.2);
+          c.style.opacity = String(o);
+          c.style.transform = `translateY(${(-d * 60).toFixed(1)}px)`;
+          const on = o > 0.5;
+          c.style.pointerEvents = on ? "auto" : "none";
+          c.toggleAttribute("inert", !on);
+          c.setAttribute("aria-hidden", String(!on));
+        });
         if (rail.current) rail.current.style.transform = `scaleY(${smooth})`;
       };
       raf = requestAnimationFrame(tick);
@@ -380,15 +384,19 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
   if (failed) return <section className="opening flat">{captions[0]}</section>;
 
   return (
-    <section ref={wrap} className="opening" style={{ height: `${S * 80 + 100}vh` }} aria-label="What Interview Mirror does">
-      {captions.map((_, i) => (
-        <span key={i} className="opening-snap" style={{ top: `${i * 80}vh` }} aria-hidden="true" />
-      ))}
+    <section ref={wrap} className="opening" style={{ height: `${S * 90 + 100}vh` }} aria-label="What Interview Mirror does">
       <div className="opening-stage">
         <canvas ref={canvas} className="opening-canvas" aria-hidden="true" />
         <div className="opening-caps">
           {captions.map((c, i) => (
-            <div key={i} className={`opening-cap ${i === cap ? "on" : ""}`} aria-hidden={i !== cap} inert={i !== cap}>
+            <div
+              key={i}
+              ref={(el) => {
+                capEls.current[i] = el;
+              }}
+              className="opening-cap"
+              style={i ? { opacity: 0 } : undefined}
+            >
               {c}
             </div>
           ))}
