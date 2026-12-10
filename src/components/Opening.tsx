@@ -41,7 +41,15 @@ function example(g: G) {
   g.fillText("Example", 1150, 800);
 }
 
-const FACES: ((g: G) => void)[] = [
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+const easeOut = (t: number) => 1 - Math.pow(1 - clamp01(t), 3);
+
+/**
+ * What the mirror shows at each stage, drawn for a progress t from 0 to 1, so
+ * the content builds up with the scroll (words appear, bars fill, numbers
+ * count) rather than switching between still pictures.
+ */
+const FACES: ((g: G, t: number) => void)[] = [
   (g) => {
     base(g);
     const r = g.createRadialGradient(640, 360, 40, 640, 380, 330);
@@ -62,47 +70,61 @@ const FACES: ((g: G) => void)[] = [
     g.fillText("Your camera appears here", 640, 120);
     g.textAlign = "left";
   },
-  (g) => {
+  (g, t) => {
     base(g);
     g.font = `400 46px ${SERIF}`;
     g.fillStyle = "#fbeee6";
     g.fillText("Tell me about a team project.", 80, 120);
     const words: [string, boolean][] = [
-      ["So,", false], ["um,", true], ["in my second year I led a", false], ["team project where we built a web", false], ["app.", false], ["I", false], ["like,", true],
-      ["set up the database and wrote", false], ["most of the API. We had a deadline", false], ["problem,", false], ["you know,", true], ["so I split the work", false], ["into smaller tasks.", false],
+      ["So,", false], ["um,", true], ["in", false], ["my", false], ["second", false], ["year", false], ["I", false], ["led", false], ["a", false], ["team", false], ["project", false],
+      ["where", false], ["we", false], ["built", false], ["a", false], ["web", false], ["app.", false], ["I,", false], ["like,", true], ["set", false], ["up", false], ["the", false],
+      ["database", false], ["and", false], ["wrote", false], ["most", false], ["of", false], ["the", false], ["API.", false], ["We", false], ["had", false], ["a", false],
+      ["deadline", false], ["problem,", false], ["you know,", true], ["so", false], ["I", false], ["split", false], ["the", false], ["work", false], ["into", false], ["smaller", false], ["tasks.", false],
     ];
+    const shown = t * (words.length + 4);
     let x = 80,
       y = 230;
-    for (const [w, filler] of words) {
+    words.forEach(([w, filler], i) => {
       g.font = `400 40px ${SERIF}`;
       const ww = g.measureText(w + " ").width + (filler ? 30 : 0);
       if (x + ww > 1200) {
         x = 80;
         y += 72;
       }
-      if (filler) chip(g, x, y, w);
-      else {
-        g.fillStyle = "rgba(251,238,230,.92)";
-        g.fillText(w, x, y);
+      const a = clamp01(shown - i);
+      if (a > 0) {
+        g.globalAlpha = a;
+        if (filler) chip(g, x, y, w);
+        else {
+          g.fillStyle = "rgba(251,238,230,.92)";
+          g.fillText(w, x, y);
+        }
+        g.globalAlpha = 1;
       }
       x += ww;
-    }
+    });
+    const fillers = words.filter(([, f], i) => f && shown > i).length;
     g.font = `600 26px ${SANS}`;
     g.fillStyle = "#ff7a59";
-    g.fillText("3 filler words · 31 seconds", 80, 760);
+    g.fillText(`${fillers} filler word${fillers === 1 ? "" : "s"} · ${Math.round(31 * clamp01(t * 1.1))} seconds`, 80, 760);
     example(g);
   },
-  (g) => {
+  (g, t) => {
     base(g);
     g.font = `600 24px ${SANS}`;
     g.fillStyle = "#ffd9a8";
     g.fillText("Follow-up", 80, 110);
+    const q1 = "What would you do differently",
+      q2 = "if the deadline moved up again?";
+    const chars = Math.round(clamp01(t * 1.6) * (q1.length + q2.length));
     g.font = `400 58px ${SERIF}`;
     g.fillStyle = "#fbeee6";
-    g.fillText("What would you do differently", 80, 190);
-    g.fillText("if the deadline moved up again?", 80, 256);
+    g.fillText(q1.slice(0, chars), 80, 190);
+    g.fillText(q2.slice(0, Math.max(0, chars - q1.length)), 80, 256);
     ([["Situation", 0.9], ["Task", 0.7], ["Action", 0.85], ["Result", 0.35]] as const).forEach(([n, v], i) => {
       const y = 380 + i * 92;
+      const k = easeOut((t - 0.3 - i * 0.08) / 0.4);
+      g.globalAlpha = clamp01(k * 3);
       g.font = `600 28px ${SANS}`;
       g.fillStyle = "rgba(251,238,230,.8)";
       g.fillText(n, 80, y + 10);
@@ -110,49 +132,60 @@ const FACES: ((g: G) => void)[] = [
       g.beginPath();
       g.roundRect(300, y - 14, 760, 28, 14);
       g.fill();
-      g.fillStyle = v < 0.5 ? "#ff7a59" : "#ffd9a8";
-      g.beginPath();
-      g.roundRect(300, y - 14, 760 * v, 28, 14);
-      g.fill();
+      if (k > 0.02) {
+        g.fillStyle = v < 0.5 ? "#ff7a59" : "#ffd9a8";
+        g.beginPath();
+        g.roundRect(300, y - 14, Math.max(28, 760 * v * k), 28, 14);
+        g.fill();
+      }
+      g.globalAlpha = 1;
     });
+    g.globalAlpha = clamp01((t - 0.8) / 0.2);
     g.font = `400 30px ${SERIF}`;
     g.fillStyle = "#ff9d82";
     g.fillText("Add the result: what shipped, and how it went.", 80, 790);
+    g.globalAlpha = 1;
     example(g);
   },
-  (g) => {
+  (g, t) => {
     base(g);
-    ([["Pace", "142", "words a minute"], ["Eye contact", "71%", "of the answer"], ["Fillers", "3", "in 31 seconds"], ["Longest pause", "1.8 s", "before “so”"]] as const).forEach(([n, v, s], i) => {
+    ([["Pace", 142, "", "words a minute"], ["Eye contact", 71, "%", "of the answer"], ["Fillers", 3, "", "in 31 seconds"], ["Longest pause", 1.8, " s", "before “so”"]] as const).forEach(([n, v, unit, sub], i) => {
       const x = 80 + (i % 2) * 580,
         y = 110 + Math.floor(i / 2) * 330;
+      const k = easeOut((t - i * 0.12) / 0.55);
+      g.globalAlpha = clamp01(k * 2);
       g.fillStyle = "rgba(255,255,255,.06)";
       g.beginPath();
-      g.roundRect(x, y, 540, 290, 26);
+      g.roundRect(x, y + (1 - k) * 30, 540, 290, 26);
       g.fill();
       g.font = `600 26px ${SANS}`;
       g.fillStyle = "rgba(251,238,230,.65)";
-      g.fillText(n, x + 34, y + 60);
+      g.fillText(n, x + 34, y + 60 + (1 - k) * 30);
       g.font = `400 120px ${SERIF}`;
       g.fillStyle = "#ffd9a8";
-      g.fillText(v, x + 30, y + 190);
+      const shownValue = v * k;
+      g.fillText(`${Number.isInteger(v) ? Math.round(shownValue) : shownValue.toFixed(1)}${unit}`, x + 30, y + 190 + (1 - k) * 30);
       g.font = `500 26px ${SANS}`;
       g.fillStyle = "rgba(251,238,230,.6)";
-      g.fillText(s, x + 34, y + 245);
+      g.fillText(sub, x + 34, y + 245 + (1 - k) * 30);
+      g.globalAlpha = 1;
     });
     example(g);
   },
-  (g) => {
+  (g, t) => {
     base(g);
     const r = g.createRadialGradient(640, 420, 40, 640, 420, 560);
-    r.addColorStop(0, "rgba(255,217,168,.35)");
+    r.addColorStop(0, `rgba(255,217,168,${(0.35 * clamp01(t * 1.5)).toFixed(3)})`);
     r.addColorStop(1, "rgba(255,217,168,0)");
     g.fillStyle = r;
     g.fillRect(0, 0, 1280, 840);
+    g.globalAlpha = clamp01((t - 0.2) / 0.5);
     g.font = `italic 400 120px ${SERIF}`;
     g.fillStyle = "#fbeee6";
     g.textAlign = "center";
-    g.fillText("You’re on.", 640, 460);
+    g.fillText("You’re on.", 640, 460 + (1 - clamp01((t - 0.2) / 0.5)) * 24);
     g.textAlign = "left";
+    g.globalAlpha = 1;
   },
 ];
 
@@ -187,7 +220,9 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         setFailed(true);
         return;
       }
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      // Integrated graphics struggle with glow at full resolution: render at up to 1.25x and drop to 1x if frames run slow.
+      let ratio = Math.min(devicePixelRatio, 1.25);
+      renderer.setPixelRatio(ratio);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       const scene = new THREE.Scene();
@@ -225,7 +260,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       frame.position.z = -0.06;
       scene.add(frame);
       const face = document.createElement("canvas");
-      face.width = 1280;
+      face.width = 1280; // drawn in 1280x840 units
       face.height = 840;
       const fg = face.getContext("2d")!;
       const faceTex = new THREE.CanvasTexture(face);
@@ -240,7 +275,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         ...per(9, W / 2 + 0.1, -W / 2 - 0.1).map((x) => [x, -H / 2 - 0.25]),
         ...per(6, -H / 2 - 0.02, H / 2 + 0.02).map((y) => [-W / 2 - 0.25, y]),
       ];
-      const bulbGeo = new THREE.SphereGeometry(0.085, 24, 16);
+      const bulbGeo = new THREE.SphereGeometry(0.085, 16, 12);
       const bulbs = spots.map(([x, y]) => {
         const b = new THREE.Mesh(bulbGeo, new THREE.MeshStandardMaterial({ color: "#4a3a30", emissive: new THREE.Color("#ffd9a8"), emissiveIntensity: 0, roughness: 0.2 }));
         b.position.set(x, y, 0.08);
@@ -248,36 +283,24 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         return b;
       });
 
-      const pages: HTMLCanvasElement[] = [];
-      const page = (i: number) => {
-        if (!pages[i]) {
-          const c = document.createElement("canvas");
-          c.width = 1280;
-          c.height = 840;
-          FACES[i](c.getContext("2d")!);
-          pages[i] = c;
-        }
-        return pages[i];
-      };
-      let shown = -1;
-      const paint = (a: number, b: number, k: number) => {
+      let shown = "";
+      const paint = (seg: number, local: number) => {
         fg.globalAlpha = 1;
-        fg.drawImage(page(a), 0, 0);
-        if (k > 0) {
-          fg.globalAlpha = k;
-          fg.drawImage(page(b), 0, 0);
-        }
+        FACES[seg](fg, 1);
+        const inT = clamp01((local - 0.12) / 0.8);
+        fg.globalAlpha = clamp01((local - 0.05) / 0.2);
+        FACES[seg + 1](fg, inT);
         fg.globalAlpha = 1;
         faceTex.needsUpdate = true;
       };
       void document.fonts?.ready.then(() => {
-        pages.length = 0;
-        shown = -1;
+        shown = "";
       });
 
       const composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.25, 0.9));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.25, 0.9);
+      composer.addPass(bloom);
       composer.addPass(new OutputPass());
 
       const CAM = [
@@ -295,6 +318,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       let smooth = 0,
         narrow = false,
         fit = 1,
+        slow = 0,
         lastT = 0;
       const resize = () => {
         const w = cv.clientWidth,
@@ -321,7 +345,14 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         // The scene follows the scroll continuously, with a little easing so the wheel's steps don't show.
         const dt = Math.min(0.05, (now - (lastT || now)) / 1000);
         lastT = now;
-        smooth = reduce ? target : smooth + (target - smooth) * (1 - Math.exp(-dt * 5));
+        smooth = reduce ? target : smooth + (target - smooth) * (1 - Math.exp(-dt * 9));
+        slow = slow * 0.95 + (dt > 0.024 ? 1 : 0) * 0.05;
+        if (slow > 0.6 && ratio > 1) {
+          ratio = 1;
+          renderer.setPixelRatio(1);
+          composer.setPixelRatio(1);
+          slow = 0;
+        }
         const s = smooth * S,
           seg = Math.min(S - 1, Math.floor(s)),
           local = s - seg,
@@ -333,10 +364,9 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
           (b.material as InstanceType<typeof THREE.MeshStandardMaterial>).emissiveIntensity = on * 1.9 * flick;
         });
         key.intensity = 0.4 + smooth * 2.2;
-        const k = ease(clamp((local - 0.15) / 0.7));
-        const mix = seg * 100 + Math.round(k * 30);
+        const mix = `${seg}:${Math.round(local * 160)}`;
         if (mix !== shown) {
-          paint(seg, seg + 1, k);
+          paint(seg, local);
           shown = mix;
         }
         const ck = ease(local),
