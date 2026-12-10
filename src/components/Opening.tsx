@@ -192,7 +192,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       renderer.toneMappingExposure = 1.05;
       const scene = new THREE.Scene();
       scene.background = new THREE.Color("#12070b");
-      scene.fog = new THREE.Fog("#12070b", 6, 16);
+      scene.fog = new THREE.Fog("#12070b", 8, 20);
       const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
       scene.add(new THREE.HemisphereLight("#5a2a2a", "#12070b", 0.5));
       const key = new THREE.PointLight("#ffd9a8", 0, 9, 1.6);
@@ -206,7 +206,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       const fg0 = folds.getContext("2d")!;
       for (let x = 0; x < 512; x++) {
         const v = 0.5 + 0.5 * Math.sin((x / 512) * Math.PI * 18) + 0.15 * Math.sin((x / 512) * Math.PI * 53);
-        fg0.fillStyle = `rgb(${40 + v * 38},${10 + v * 10},${16 + v * 12})`;
+        fg0.fillStyle = `rgb(${30 + v * 16},${11 + v * 5},${16 + v * 6})`;
         fg0.fillRect(x, 0, 1, 64);
       }
       const wallTex = new THREE.CanvasTexture(folds);
@@ -230,7 +230,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
       const fg = face.getContext("2d")!;
       const faceTex = new THREE.CanvasTexture(face);
       faceTex.colorSpace = THREE.SRGBColorSpace;
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: faceTex, color: "#d8ccc6" }));
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: faceTex, color: "#e6dbd5", toneMapped: false }));
       glass.position.z = 0.005;
       scene.add(glass);
       const per = (n: number, a: number, b: number) => Array.from({ length: n }, (_, i) => a + (b - a) * (i / (n - 1)));
@@ -277,22 +277,25 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
 
       const composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.45, 0.92));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.25, 0.9));
       composer.addPass(new OutputPass());
 
       const CAM = [
         [[1.6, -0.6, 7.4], [-0.2, 0, 0]],
-        [[1.2, 0, 5.2], [0.1, 0.1, 0]],
-        [[-0.9, 0.25, 4.6], [-0.1, 0.1, 0]],
-        [[0.9, -0.2, 4.5], [0.1, 0, 0]],
+        [[1.1, 0, 5.9], [0.1, 0.05, 0]],
+        [[-0.8, 0.2, 5.6], [-0.1, 0.05, 0]],
+        [[0.8, -0.15, 5.6], [0.1, 0, 0]],
         [[1.5, -0.3, 6.6], [0, 0, 0]],
       ];
       const ease = (t: number) => t * t * (3 - 2 * t);
       const clamp = (t: number) => Math.max(0, Math.min(1, t));
       const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const look = new THREE.Vector3();
       let smooth = 0,
         narrow = false,
+        fit = 1,
+        lastT = 0,
         last = -1;
       const resize = () => {
         const w = cv.clientWidth,
@@ -303,6 +306,8 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         camera.fov = w < h ? 62 : 36;
         camera.updateProjectionMatrix();
         narrow = w < 1000;
+        // Pull the camera back on screens narrower than 16:9 so the whole mirror stays in frame.
+        fit = Math.max(1, Math.pow(16 / 9 / (w / h), 0.75));
       };
       const ro = new ResizeObserver(resize);
       ro.observe(cv);
@@ -313,8 +318,13 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         const rect = el.getBoundingClientRect();
         if (rect.bottom <= 0 || rect.top >= innerHeight) return;
         const span = rect.height - innerHeight;
-        const target = span > 0 ? clamp(-rect.top / span) : 0;
-        smooth = reduce ? target : lerp(smooth, target, 0.08);
+        const raw = span > 0 ? clamp(-rect.top / span) : 0;
+        // Scroll picks the stage; the move between stages plays at its own steady pace.
+        const target = Math.round(raw * S) / S;
+        const dt = Math.min(0.05, (now - (lastT || now)) / 1000);
+        lastT = now;
+        smooth = reduce ? target : smooth + (target - smooth) * (1 - Math.exp(-dt * 2.4));
+        if (Math.abs(target - smooth) < 0.0005) smooth = target;
         const s = smooth * S,
           seg = Math.min(S - 1, Math.floor(s)),
           local = s - seg,
@@ -323,7 +333,7 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
         bulbs.forEach((b, i) => {
           const on = clamp(lit - i);
           const flick = reduce || on >= 1 ? 1 : 1 - 0.06 * Math.max(0, Math.sin(tt * 7 + i * 3.1));
-          (b.material as InstanceType<typeof THREE.MeshStandardMaterial>).emissiveIntensity = on * 2.6 * flick;
+          (b.material as InstanceType<typeof THREE.MeshStandardMaterial>).emissiveIntensity = on * 1.9 * flick;
         });
         key.intensity = 0.4 + smooth * 2.2;
         const k = ease(clamp((local - 0.25) / 0.5));
@@ -336,12 +346,14 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
           C0 = CAM[seg],
           C1 = CAM[seg + 1];
         const off = narrow ? 0 : -1.05;
+        look.set(lerp(C0[1][0], C1[1][0], ck) + off, lerp(C0[1][1], C1[1][1], ck) + (narrow ? -0.55 : 0), lerp(C0[1][2], C1[1][2], ck));
         camera.position.set(
           lerp(C0[0][0], C1[0][0], ck) + off + (reduce ? 0 : Math.sin(tt * 0.25) * 0.06),
           lerp(C0[0][1], C1[0][1], ck) + (reduce ? 0 : Math.sin(tt * 0.31) * 0.04),
-          lerp(C0[0][2], C1[0][2], ck) * (narrow ? 1.35 : 1),
+          lerp(C0[0][2], C1[0][2], ck),
         );
-        camera.lookAt(lerp(C0[1][0], C1[1][0], ck) + off, lerp(C0[1][1], C1[1][1], ck) + (narrow ? -0.55 : 0), lerp(C0[1][2], C1[1][2], ck));
+        camera.position.sub(look).multiplyScalar(fit).add(look);
+        camera.lookAt(look);
         composer.render();
         const ci = Math.min(S, Math.round(smooth * S));
         if (ci !== last) {
@@ -368,7 +380,10 @@ export function Opening({ captions }: { captions: ReactNode[] }) {
   if (failed) return <section className="opening flat">{captions[0]}</section>;
 
   return (
-    <section ref={wrap} className="opening" style={{ height: `${(S + 1) * 100 + 60}vh` }} aria-label="What Interview Mirror does">
+    <section ref={wrap} className="opening" style={{ height: `${S * 80 + 100}vh` }} aria-label="What Interview Mirror does">
+      {captions.map((_, i) => (
+        <span key={i} className="opening-snap" style={{ top: `${i * 80}vh` }} aria-hidden="true" />
+      ))}
       <div className="opening-stage">
         <canvas ref={canvas} className="opening-canvas" aria-hidden="true" />
         <div className="opening-caps">

@@ -1694,3 +1694,16 @@ mark.filler {
 .metrics .metric {
   padding: 12px 14px;
 }
+html:has(.opening) {
+  scroll-snap-type: y proximity;
+}
+.opening-snap {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  scroll-snap-align: start;
+}
+#setup {
+  scroll-snap-align: start;
+}
