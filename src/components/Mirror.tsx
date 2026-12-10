@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 const BULBS_PER_SIDE = { top: 6, side: 4 };
 
-function bulbPositions() {
+export function bulbPositions() {
   const spots: { left: string; top: string }[] = [];
   const { top, side } = BULBS_PER_SIDE;
   for (let i = 0; i < top; i++) spots.push({ left: `${((i + 0.5) / top) * 100}%`, top: "0%" });
