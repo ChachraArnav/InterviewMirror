@@ -1571,6 +1571,184 @@ mark.filler {
 
 
 
+/* ------------------------------------------------ front page show -- */
+
+.show {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: clamp(20px, 4vw, 48px) 0 clamp(40px, 6vw, 80px);
+}
+.show::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -80px -30vw 0;
+  background:
+    radial-gradient(40% 30% at 50% 0%, rgb(255 214 160 / 0.16), transparent 70%),
+    radial-gradient(50% 25% at 50% 60%, rgb(255 160 110 / 0.1), transparent 70%);
+  pointer-events: none;
+}
+.marquee {
+  position: relative;
+  width: min(1040px, 100%);
+  padding: clamp(42px, 5vw, 60px) clamp(20px, 4vw, 48px) clamp(40px, 5vw, 56px);
+  border-radius: 22px;
+  background: linear-gradient(#2c1015, #1a080c);
+  box-shadow: 0 60px 120px -50px #000, inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+.marquee-row {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+}
+.marquee-row.top {
+  top: 16px;
+}
+.marquee-row.bottom {
+  bottom: 16px;
+}
+.marquee-row i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #5a4436;
+}
+.marquee[data-step="0"] i[data-k="0"],
+.marquee[data-step="1"] i[data-k="1"],
+.marquee[data-step="2"] i[data-k="2"] {
+  background: #fff3df;
+  box-shadow: 0 0 14px 4px rgb(255 200 140 / 0.8);
+}
+.marquee-kicker {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--bulb);
+}
+.marquee h1 {
+  margin: 12px 0 0;
+  font: 400 clamp(3rem, 1.4rem + 5.4vw, 7rem) / 0.92 var(--serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.marquee h1 em {
+  font-style: italic;
+  color: var(--bulb);
+}
+.show-lede {
+  margin: 28px auto 0;
+  max-width: 56ch;
+  color: var(--ink-soft);
+  font-size: clamp(16px, 0.95rem + 0.3vw, 19px);
+}
+.show-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin: 26px 0 clamp(36px, 5vw, 64px);
+}
+.show-row .button {
+  text-decoration: none;
+  min-height: 50px;
+  padding-inline: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+.hero-note {
+  color: #a88f88;
+  font-size: 14px;
+}
+.show .rehearsal {
+  width: min(1100px, 100%);
+  text-align: left;
+}
+.show .stage-mirror {
+  aspect-ratio: 16 / 9;
+  padding: 30px;
+  border-radius: 40px;
+}
+.show .stage-glass {
+  font-size: clamp(13px, 0.5rem + 1.05vw, 22px);
+}
+.show .stage-q {
+  font-size: 1.5em;
+}
+.show .stage-words {
+  font-size: 2.05em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.show .stage-follow {
+  left: auto;
+  right: 1.6em;
+  bottom: 1.4em;
+  width: 42%;
+}
+.show .stage-review {
+  padding: 2.6em 2.4em 1.6em;
+}
+.show .stage-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.show .stage-metrics b {
+  font-size: 2.6em;
+}
+.show .stage-caption {
+  justify-content: center;
+}
+.tickets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: min(1100px, 100%);
+  margin-top: clamp(28px, 4vw, 48px);
+  text-align: left;
+}
+.tickets div {
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px dashed #5a3a40;
+  background: rgb(31 15 20 / 0.7);
+}
+.tickets b {
+  display: block;
+  font: 400 clamp(1.8rem, 1.2rem + 1.4vw, 2.6rem) / 1.05 var(--serif);
+  color: var(--bulb);
+}
+.tickets span {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  .tickets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .show .stage-mirror {
+    aspect-ratio: 4 / 3;
+    padding: 20px;
+  }
+  .show .stage-words {
+    font-size: 1.4em;
+  }
+  .show .stage-follow {
+    left: 1.4em;
+    width: auto;
+  }
+  .show .stage-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ------------------------------------------------ front page hero -- */
 
 .hero {
@@ -1822,8 +2000,8 @@ mark.filler {
 
 /* The mirror leans toward the pointer; its glare follows. */
 .stage-tilt {
-  --rx: 3deg;
-  --ry: -9deg;
+  --rx: 4deg;
+  --ry: 0deg;
   --gx: 50%;
   --gy: 30%;
   perspective: 1400px;

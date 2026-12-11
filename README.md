@@ -31,7 +31,7 @@ Nothing is uploaded and there is no server, so it costs nothing to run.
 | **Delivery** | Filler words (um, uh, "like", "you know"), hedges ("I think", "maybe"), words per minute, length, long pauses, "I" vs "we" |
 | **Eye contact** | Share of the answer spent looking at the camera, with look-aways marked under the replay; click one to watch it |
 | **Mirror** | Your camera preview in a dressing-room-style mirror; the bulbs follow your microphone level so you can see you're being heard |
-| **Look** | Backstage at night: an oxblood room, warm bulb light and a coral cue colour. The front page plays an example practice round inside the bulb-lit mirror (made-up answers, labelled as such, with a pause button). |
+| **Look** | Backstage at night: an oxblood room, warm bulb light and a coral cue colour. The front page opens on a theatre marquee with chasing bulbs, then a large bulb-lit mirror that plays an example practice round (made-up answers, labelled, with pause and a mic test that only measures loudness in the tab). |
 | **Progress** | Sessions saved in your browser, with filler words, pace and eye contact charted over time; download any session as a Markdown report |
 
 ## How it works
@@ -131,6 +131,7 @@ GitHub Actions runs lint, build, unit tests and browser tests on every push.
 src/
   App.tsx                  screens and answer processing
   components/
+    Marquee.tsx            the front page headline, a theatre marquee with chasing bulbs
     Rehearsal.tsx          the front page's example round, playing itself inside the mirror
     Setup.tsx              question set, options, AI interviewer settings
     Interview.tsx          spoken questions, recording, follow-ups, keyboard control

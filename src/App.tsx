@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { History } from "./components/History";
 import { Interview, type AnswerJob, type RecordedAnswer } from "./components/Interview";
 import { Report } from "./components/Report";
+import { Marquee } from "./components/Marquee";
 import { Rehearsal } from "./components/Rehearsal";
 import { Setup, type SetupChoice } from "./components/Setup";
 import { analyseTiming, countWords, measureAnswer } from "./lib/analysis";
@@ -239,37 +240,38 @@ export default function App() {
 
       <main>
         {screen === "setup" && intro && (
-          <section className="hero" aria-labelledby="hero-title">
-            <div className="hero-text">
+          <section className="show" aria-labelledby="hero-title">
+            <Marquee>
+              <p className="marquee-kicker">Now showing · your next interview</p>
               <h1 id="hero-title">
                 Rehearse it <em>before</em> the real one.
               </h1>
-              <p>
-                Answer real interview questions out loud. An AI interviewer listens, asks a follow-up, and shows you
-                what you actually said: every “um”, your pace, your pauses and your eye contact.
-              </p>
-              <div className="hero-row">
-                <a className="button primary" href="#setup">
-                  Start practising
-                </a>
-                <span className="hero-note">Free. Nothing is uploaded.</span>
-              </div>
+            </Marquee>
+            <p className="show-lede">
+              Answer real interview questions out loud. An AI interviewer listens, asks a follow-up, and shows you what you
+              actually said: every “um”, your pace, your pauses and your eye contact.
+            </p>
+            <div className="show-row">
+              <a className="button primary" href="#setup">
+                Take the stage
+              </a>
+              <span className="hero-note">Free. Nothing is uploaded.</span>
             </div>
             <Rehearsal />
-            <dl className="hero-facts">
+            <div className="tickets">
               <div>
-                <dt>3</dt>
-                <dd>AI models run on your own device: speech to text, the interviewer, and eye tracking</dd>
+                <b>3 AI models</b>
+                <span>run on your own device: speech to text, the interviewer, and eye tracking</span>
               </div>
               <div>
-                <dt>0</dt>
-                <dd>seconds of your voice or video uploaded, ever</dd>
+                <b>Every “um”</b>
+                <span>marked in your transcript, with your pace and pauses</span>
               </div>
               <div>
-                <dt>$0</dt>
-                <dd>to use, with no account and no limit on practice rounds</dd>
+                <b>0 uploads</b>
+                <span>Your voice and video never leave this browser. Free, with no account.</span>
               </div>
-            </dl>
+            </div>
           </section>
         )}
         {screen === "setup" && (

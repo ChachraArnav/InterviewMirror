@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef } from "react";
 
 const BULBS_PER_SIDE = { top: 6, side: 4 };
 
-export function bulbPositions() {
+export function bulbPositions(top = BULBS_PER_SIDE.top, side = BULBS_PER_SIDE.side) {
   const spots: { left: string; top: string }[] = [];
-  const { top, side } = BULBS_PER_SIDE;
   for (let i = 0; i < top; i++) spots.push({ left: `${((i + 0.5) / top) * 100}%`, top: "0%" });
   for (let i = 0; i < side; i++) spots.push({ left: "100%", top: `${((i + 0.5) / side) * 100}%` });
   for (let i = top - 1; i >= 0; i--) spots.push({ left: `${((i + 0.5) / top) * 100}%`, top: "100%" });
@@ -72,7 +71,7 @@ export function Mirror({ stream, recording = false, placeholder, videoRef }: Mir
   const bulbs = useRef<HTMLDivElement>(null);
   const ownVideo = useRef<HTMLVideoElement>(null);
   const video = videoRef ?? ownVideo;
-  const spots = useMemo(bulbPositions, []);
+  const spots = useMemo(() => bulbPositions(), []);
   const hasVideo = !!stream && stream.getVideoTracks().length > 0;
 
   useEffect(() => {

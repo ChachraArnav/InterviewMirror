@@ -40,7 +40,7 @@ export function Rehearsal() {
   const [mic, setMic] = useState<"off" | "asking" | "on" | "denied">("off");
   const bulbs = useRef<HTMLDivElement>(null);
   const tilt = useRef<HTMLDivElement>(null);
-  const spots = useMemo(bulbPositions, []);
+  const spots = useMemo(() => bulbPositions(11, 6), []);
   const clock = useRef(0);
   const born = useRef(0);
   const micLevel = useRef<(() => number) | null>(null);
@@ -62,8 +62,8 @@ export function Rehearsal() {
       raf = requestAnimationFrame(loop);
       x += (tx - x) * 0.08;
       y += (ty - y) * 0.08;
-      el.style.setProperty("--ry", `${(-9 + x * 7).toFixed(2)}deg`);
-      el.style.setProperty("--rx", `${(3 - y * 5).toFixed(2)}deg`);
+      el.style.setProperty("--ry", `${(x * 6).toFixed(2)}deg`);
+      el.style.setProperty("--rx", `${(4 - y * 4).toFixed(2)}deg`);
       el.style.setProperty("--gx", `${(50 + x * 35).toFixed(1)}%`);
       el.style.setProperty("--gy", `${(30 + y * 25).toFixed(1)}%`);
     };
@@ -120,7 +120,7 @@ export function Rehearsal() {
       setT(c);
       // While "answering", the bulbs follow a made-up speech envelope, like the real mirror follows your mic.
       const speaking = c > 1.6 && c < 8.2;
-      let level = speaking ? 0.35 + 0.35 * Math.abs(Math.sin(c * 7.3) * Math.sin(c * 2.1 + 1)) + 0.15 * Math.sin(c * 17) : 0.12;
+      let level = speaking ? 0.85 + 0.35 * Math.abs(Math.sin(c * 7.3) * Math.sin(c * 2.1 + 1)) + 0.12 * Math.sin(c * 17) : 0.85 + 0.15 * Math.sin(now / 700);
       // When the page opens, the bulbs come on one by one around the frame.
       const age = (now - born.current) / 1000;
       if (age < 2.2) level = age < 1.5 ? (age / 1.5) * 1.7 : 1.7 - ((age - 1.5) / 0.7) * (1.7 - level);
