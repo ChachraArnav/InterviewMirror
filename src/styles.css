@@ -1574,15 +1574,28 @@ mark.filler {
 /* ------------------------------------------------ front page hero -- */
 
 .hero {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: clamp(28px, 5vw, 72px);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 4vw, 64px);
   align-items: center;
-  padding: clamp(24px, 5vw, 64px) 0 clamp(40px, 6vw, 88px);
+  min-height: calc(100svh - 72px);
+  padding: clamp(16px, 3vw, 40px) 0 clamp(32px, 4vw, 56px);
+}
+/* A warm spotlight from above and a floor of light under the mirror. */
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -80px -30vw 0;
+  background:
+    radial-gradient(38% 55% at 68% 0%, rgb(255 214 160 / 0.16), transparent 70%),
+    radial-gradient(45% 22% at 66% 96%, rgb(255 160 110 / 0.12), transparent 70%);
+  pointer-events: none;
 }
 .hero h1 {
   margin: 0;
-  font: 400 clamp(3rem, 1.8rem + 4.2vw, 5.8rem) / 0.92 var(--serif);
+  font: 400 clamp(3.4rem, 1.6rem + 5.6vw, 7.4rem) / 0.9 var(--serif);
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -1804,5 +1817,77 @@ mark.filler {
 @media (max-width: 860px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The mirror leans toward the pointer; its glare follows. */
+.stage-tilt {
+  --rx: 3deg;
+  --ry: -9deg;
+  --gx: 50%;
+  --gy: 30%;
+  perspective: 1400px;
+}
+.stage-tilt .stage-mirror {
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  box-shadow:
+    0 60px 120px -50px rgb(0 0 0 / 0.95),
+    0 0 0 1px rgb(255 217 168 / 0.08),
+    0 0 80px -20px rgb(255 196 130 / 0.25);
+}
+.stage-glare {
+  position: absolute;
+  inset: 22px;
+  z-index: 3;
+  border-radius: 18px;
+  pointer-events: none;
+  background: radial-gradient(40% 50% at var(--gx) var(--gy), rgb(255 240 220 / 0.14), transparent 70%);
+  mix-blend-mode: screen;
+}
+.stage-mirror .bulb {
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+}
+.stage-mirror .bulb::after {
+  box-shadow: 0 0 22px 6px var(--bulb-glow);
+}
+.stage-caption {
+  flex-wrap: wrap;
+}
+.stage-toggle:disabled {
+  opacity: 0.5;
+}
+.hero-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: clamp(8px, 2vw, 24px) 0 0;
+  border-top: 1px solid var(--line);
+}
+.hero-facts div {
+  padding: 18px 20px 0 0;
+}
+.hero-facts dt {
+  font: 400 clamp(2.4rem, 1.6rem + 2vw, 3.6rem) / 1 var(--serif);
+  color: var(--bulb);
+}
+.hero-facts dd {
+  margin: 8px 0 0;
+  max-width: 30ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+@media (max-width: 860px) {
+  .hero {
+    min-height: 0;
+  }
+  .hero-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-tilt .stage-mirror {
+    transform: none;
   }
 }

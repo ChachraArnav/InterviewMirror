@@ -256,6 +256,20 @@ export default function App() {
               </div>
             </div>
             <Rehearsal />
+            <dl className="hero-facts">
+              <div>
+                <dt>3</dt>
+                <dd>AI models run on your own device: speech to text, the interviewer, and eye tracking</dd>
+              </div>
+              <div>
+                <dt>0</dt>
+                <dd>seconds of your voice or video uploaded, ever</dd>
+              </div>
+              <div>
+                <dt>$0</dt>
+                <dd>to use, with no account and no limit on practice rounds</dd>
+              </div>
+            </dl>
           </section>
         )}
         {screen === "setup" && (

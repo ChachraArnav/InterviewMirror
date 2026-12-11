@@ -37,14 +37,81 @@ const span = (t: number, a: number, b: number) => easeOut((t - a) / (b - a));
 export function Rehearsal() {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
+  const [mic, setMic] = useState<"off" | "asking" | "on" | "denied">("off");
   const bulbs = useRef<HTMLDivElement>(null);
+  const tilt = useRef<HTMLDivElement>(null);
   const spots = useMemo(bulbPositions, []);
   const clock = useRef(0);
+  const born = useRef(0);
+  const micLevel = useRef<(() => number) | null>(null);
+
+  // The mirror leans toward the pointer and its glare follows, like a real glass under a light.
+  useEffect(() => {
+    const el = tilt.current;
+    if (!el || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let raf = 0;
+    let x = 0,
+      y = 0,
+      tx = 0,
+      ty = 0;
+    const move = (e: PointerEvent) => {
+      tx = (e.clientX / innerWidth) * 2 - 1;
+      ty = (e.clientY / innerHeight) * 2 - 1;
+    };
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      x += (tx - x) * 0.08;
+      y += (ty - y) * 0.08;
+      el.style.setProperty("--ry", `${(-9 + x * 7).toFixed(2)}deg`);
+      el.style.setProperty("--rx", `${(3 - y * 5).toFixed(2)}deg`);
+      el.style.setProperty("--gx", `${(50 + x * 35).toFixed(1)}%`);
+      el.style.setProperty("--gy", `${(30 + y * 25).toFixed(1)}%`);
+    };
+    addEventListener("pointermove", move);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      removeEventListener("pointermove", move);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  // "Test your mic": the bulbs follow your real voice. The sound is measured in this tab and never recorded.
+  const startMic = async () => {
+    setMic("asking");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      let smoothed = 0;
+      micLevel.current = () => {
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (const v of data) sum += v * v;
+        const level = Math.min(1, Math.max(0, (Math.log10(Math.sqrt(sum / data.length) + 1e-4) + 2) / 1.3));
+        smoothed = level > smoothed ? level : smoothed * 0.9 + level * 0.1;
+        return smoothed;
+      };
+      stopMic.current = () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        void ctx.close();
+        micLevel.current = null;
+      };
+      setMic("on");
+    } catch {
+      setMic("denied");
+    }
+  };
+  const stopMic = useRef<() => void>(() => undefined);
+  useEffect(() => () => stopMic.current(), []);
 
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
+    if (!born.current) born.current = last;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       clock.current = (clock.current + (now - last) / 1000) % LOOP;
@@ -53,7 +120,11 @@ export function Rehearsal() {
       setT(c);
       // While "answering", the bulbs follow a made-up speech envelope, like the real mirror follows your mic.
       const speaking = c > 1.6 && c < 8.2;
-      const level = speaking ? 0.35 + 0.35 * Math.abs(Math.sin(c * 7.3) * Math.sin(c * 2.1 + 1)) + 0.15 * Math.sin(c * 17) : 0.12;
+      let level = speaking ? 0.35 + 0.35 * Math.abs(Math.sin(c * 7.3) * Math.sin(c * 2.1 + 1)) + 0.15 * Math.sin(c * 17) : 0.12;
+      // When the page opens, the bulbs come on one by one around the frame.
+      const age = (now - born.current) / 1000;
+      if (age < 2.2) level = age < 1.5 ? (age / 1.5) * 1.7 : 1.7 - ((age - 1.5) / 0.7) * (1.7 - level);
+      if (micLevel.current) level = micLevel.current();
       bulbs.current?.style.setProperty("--level", Math.max(0, level).toFixed(2));
     };
     raf = requestAnimationFrame(tick);
@@ -73,7 +144,9 @@ export function Rehearsal() {
 
   return (
     <figure className="rehearsal" aria-label="An example practice round">
+      <div className="stage-tilt" ref={tilt}>
       <div className={`mirror stage-mirror${answering ? " is-recording" : ""}`}>
+        <span className="stage-glare" aria-hidden="true" />
         <div className="mirror-glass stage-glass" style={{ opacity: fadeOut }}>
           <span className="stage-chip">Example round</span>
           {answering && <span className="rec-dot">Recording · 0:{String(seconds).padStart(2, "0")}</span>}
@@ -149,11 +222,32 @@ export function Rehearsal() {
           ))}
         </div>
       </div>
+      </div>
       <figcaption className="stage-caption">
         <button type="button" className="stage-toggle" onClick={() => setPlaying(!playing)} aria-pressed={!playing}>
           {playing ? "Pause" : "Play"}
         </button>
-        <span>An example round with made-up answers. Your own practice stays in this browser.</span>
+        <button
+          type="button"
+          className="stage-toggle"
+          disabled={mic === "asking"}
+          onClick={() => {
+            if (mic === "on") {
+              stopMic.current();
+              setMic("off");
+            } else void startMic();
+          }}
+          aria-pressed={mic === "on"}
+        >
+          {mic === "on" ? "Stop mic" : "Test your mic"}
+        </button>
+        <span>
+          {mic === "on"
+            ? "The bulbs are following your voice, measured in this tab and never recorded."
+            : mic === "denied"
+              ? "The microphone was blocked, so the bulbs stay on the example."
+              : "An example round with made-up answers. Your own practice stays in this browser."}
+        </span>
       </figcaption>
     </figure>
   );
